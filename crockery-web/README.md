@@ -23,8 +23,12 @@ npm start
 
 ## Connect your backend
 
+> Full local run (backend + Postgres + seed + admin): see `../RUNBOOK.md`.
+
 1. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL`,
-   e.g. `NEXT_PUBLIC_API_URL=http://localhost:5000/api`
+   e.g. `NEXT_PUBLIC_API_URL=http://localhost:4000` (no `/api` suffix —
+   the backend listens on port 4000 with no global prefix), plus
+   `NEXT_PUBLIC_STORE_SLUG=table-and-clay`.
 2. See `lib/api.js` for the expected endpoints:
    - `GET /products` → array of products in the shape in `lib/products.js`
    - `POST /orders` → `{ orderNumber }`

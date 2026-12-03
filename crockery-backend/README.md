@@ -19,16 +19,15 @@ A scalable backend built with **NestJS**, **Prisma**, and **JWT Authentication**
 
 ```
 src/
-├── config/
-├── common/
-├── database/
-├── modules/
-│   ├── auth/
-│   ├── users/
-│   ├── products/
-│   └── orders/
-└── main.ts
+├── config/      CORS, JWT, mail, Swagger config
+├── core/        Guards, decorators, validation
+├── database/    Prisma seeds (roles/user, demo stores, crockery store)
+├── modules/     auth, store, category, product, cart, order,
+│                inventory, product-media, customer, mail, …
+└── main.ts      Listens on PORT (default 4000), no global /api prefix
 ```
+
+Full local run (Postgres + seed + frontend): see `../RUNBOOK.md`.
 
 ---
 
@@ -49,30 +48,37 @@ npm install
 
 ## 🔐 Environment Variables
 
-Create a `.env` file in root:
+Create a `.env` file from `.env.example` (placeholders only — never
+commit `.env`):
 
 ```
-PORT=3000
+PORT=4000
 
 DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/db_name
 
-JWT_SECRET=your_jwt_secret
-JWT_EXPIRES_IN=1d
+JWT_SECRET_KEY=your_long_random_jwt_secret
+JWT_EXPIRES_IN=15m
+
+CORS_ORIGINS=http://localhost:3000
+
+DEFAULT_USER_EMAIL=owner@example.com
+DEFAULT_USER_PASSWORD=your_password
+DEMO_OWNER_EMAILS=owner@example.com
 ```
+
+See `.env.example` for every variable the code reads (SMTP, Stripe,
+invitation base URL) and `../RUNBOOK.md` for the full local setup.
 
 ---
 
 ## 🧱 Prisma Setup
 
 ```bash
-# Initialize prisma
-npx prisma init
-
-# Generate client
+# Generate client (also runs as part of `npm run build`)
 npx prisma generate
 
-# Run migrations
-npx prisma migrate dev
+# Apply existing migrations to your database
+npx prisma migrate deploy
 ```
 
 ---
@@ -95,19 +101,20 @@ npm run start:prod
 After running the app:
 
 ```
-http://localhost:3000/api
+http://localhost:4000/docs
 ```
 
 ---
 
 ## 🔐 Authentication Flow
 
-* Login returns JWT access token
-* Token used in headers:
-
-```
-Authorization: Bearer <token>
-```
+* `POST /auth/login` sets httpOnly `accessToken` / `refreshToken`
+  cookies. No token is returned in the body and none is stored in
+  browser storage.
+* Browsers must send requests with credentials (`credentials: 'include'`)
+  and the frontend origin must be listed in `CORS_ORIGINS`.
+* `GET /auth/me` returns the user and their stores; `POST /auth/logout`
+  clears the cookies.
 
 ---
 
@@ -182,9 +189,6 @@ npx prisma studio
 
 ## 🚀 Future Improvements
 
-* Refresh Token Implementation
-* Role-Based Access Control (RBAC)
-* Rate Limiting
 * Caching (Redis)
 * Queue System (BullMQ)
 * File Upload (S3 / Supabase)
