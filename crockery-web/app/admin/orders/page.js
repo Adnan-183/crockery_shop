@@ -33,8 +33,10 @@ function Orders({ store }) {
 
   return (
     <div>
-      <h1>Orders</h1>
-      <p className="muted">Customer order tracking is not offered on the storefront. This list is for the owner only.</p>
+      <div className="admin-page-head">
+        <h1>Orders</h1>
+        <p className="muted">Customer order tracking is not offered on the storefront. This list is for the owner only.</p>
+      </div>
       <AdminError error={error} />
       <div className="toolbar">
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order number, name, phone…" aria-label="Search orders" />
@@ -43,27 +45,29 @@ function Orders({ store }) {
         </select>
         <button className="btn secondary" onClick={() => { setPage(1); load(1, search, status); }}>Search</button>
       </div>
-      {loading ? <p className="muted">Loading…</p> : orders.length === 0 ? (
-        <p className="muted">No orders found.</p>
+      {loading ? <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div> : orders.length === 0 ? (
+        <p className="admin-empty">No orders found.</p>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th align="left">Order</th><th align="left">Customer</th><th align="left">Status</th><th align="left">Payment</th><th align="right">Total</th><th align="left">Placed</th></tr></thead>
+        <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Payment</th><th style={{ textAlign: "right" }}>Total</th><th>Placed</th></tr></thead>
           <tbody>
             {orders.map((o) => (
-              <tr key={o.id} style={{ borderTop: "1px solid var(--border)" }}>
-                <td style={{ padding: "10px 8px" }}><a href={`/admin/orders/${o.id}`}>{o.orderNumber || o.id}</a></td>
+              <tr key={o.id}>
+                <td><a href={`/admin/orders/${o.id}`}>{o.orderNumber || o.id}</a></td>
                 <td>{o.customer?.name || "—"}<br /><span className="muted" style={{ fontSize: 13 }}>{o.customer?.phone || ""}</span></td>
-                <td>{o.status}</td>
+                <td><span className="admin-status">{o.status}</span></td>
                 <td>{o.paymentMethod || "—"} · {o.paymentStatus || "—"}</td>
-                <td align="right">{formatRs(Number(o.total || 0))}</td>
+                <td style={{ textAlign: "right" }}>{formatRs(Number(o.total || 0))}</td>
                 <td>{o.createdAt ? new Date(o.createdAt).toLocaleString() : "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {meta && (
-        <div style={{ display: "flex", gap: 8, marginTop: 16, alignItems: "center" }}>
+        <div className="admin-btn-row">
           <button className="btn secondary" disabled={page <= 1} onClick={() => { const p = page - 1; setPage(p); load(p, search, status); }}>← Previous</button>
           <span className="muted">Page {meta.page || page} of {meta.totalPages || 1} · {meta.total ?? orders.length} orders</span>
           <button className="btn secondary" disabled={meta.totalPages && page >= meta.totalPages} onClick={() => { const p = page + 1; setPage(p); load(p, search, status); }}>Next →</button>

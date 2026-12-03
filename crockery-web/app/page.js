@@ -262,7 +262,6 @@ export default function Home() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dinner sets, tea sets, glassware…" aria-label="Search products" />
           </div>
           <div className="header-actions">
-            <a className="icon-btn" href="/admin" style={{ textDecoration: "none", color: "inherit" }}>Owner admin</a>
             <button className="icon-btn" aria-label="Wishlist">♡ {wishlist.length > 0 && <span className="badge">{wishlist.length}</span>}</button>
             <button key={cartPop} className={`icon-btn ${cartPop ? "pop" : ""}`} onClick={() => { setCartOpen(true); refreshCart(); }}>
               🛒 Cart {cartCount > 0 && <span className="badge">{cartCount}</span>}
@@ -290,13 +289,12 @@ export default function Home() {
 
         <section className="hero">
           <div className="wrap hero-grid hero-anim">
-            <div>
+            <div className="hero-copy">
               <p className="eyebrow">Crockery for every home</p>
               <h1>{storeName}, now open online.</h1>
-              <p className="muted">Dinner sets, tea sets, glassware and cutlery — sold as complete sets or by the piece, delivered fragile-safe.</p>
+              <p className="muted hero-lede">Dinner sets, tea sets, glassware and cutlery — sold as complete sets or by the piece, delivered fragile-safe.</p>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <a href="#collection" className="btn" style={{ textDecoration: "none" }}>Shop the collection</a>
-                <a href="/admin" className="btn secondary" style={{ textDecoration: "none" }}>Owner admin</a>
               </div>
               <div className="trust">
                 <div>📦 Fragile-safe packing</div>
@@ -305,13 +303,18 @@ export default function Home() {
                 <div>🎁 Gift packaging</div>
               </div>
             </div>
-            <img className="hero-img" src="https://images.unsplash.com/photo-1519710164239-da123dc03ef4?auto=format&fit=crop&w=1000&q=80" alt="Table set with crockery" />
+            <div className="hero-media">
+              <img className="hero-img" src="https://images.unsplash.com/photo-1519710164239-da123dc03ef4?auto=format&fit=crop&w=1000&q=80" alt="Table set with crockery" />
+            </div>
           </div>
         </section>
 
-        <section id="collection">
+        <section id="collection" className="reveal" data-reveal>
           <div className="wrap">
-            <h2>The collection</h2>
+            <div className="section-head">
+              <p className="eyebrow">Handpicked for your table</p>
+              <h2 className="section-title">The collection</h2>
+            </div>
             <p className="muted">Filter by material, search, and open any product to see set contents, sizes and per-piece pricing.</p>
 
             <div className="toolbar">
@@ -350,7 +353,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section style={{ background: "var(--surface-2)" }}>
+        <section className="reveal" data-reveal style={{ background: "var(--surface-2)" }}>
           <div className="wrap" style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <h2>Prefer to order on WhatsApp?</h2>

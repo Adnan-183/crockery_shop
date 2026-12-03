@@ -5,8 +5,9 @@ export default function ProductCard({ product, onOpen, onQuickAdd, wished, onTog
   const variant = product.variants[0];
   const main = product.variants.find((v) => v.oldPrice) || variant;
   if (!main) return null;
+  const discountPct = main.oldPrice ? Math.round((1 - main.price / main.oldPrice) * 100) : 0;
   return (
-    <article className={`card reveal ${index < 6 ? "in" : ""}`} data-reveal>
+    <article className={`card reveal ${index < 6 ? "in" : ""}`} data-reveal style={{ "--reveal-delay": `${(index % 3) * 80}ms` }}>
       <button className="card-media" onClick={() => onOpen(product)} aria-label={`View ${product.name}`} style={{ border: 0, padding: 0, background: "none", width: "100%" }}>
         {product.image ? (
           <img src={product.image} alt={product.imageAlt || product.name} loading="lazy" />
@@ -15,17 +16,18 @@ export default function ProductCard({ product, onOpen, onQuickAdd, wished, onTog
         )}
       </button>
       <div className="card-body">
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <div className="card-pills">
           <span className="pill">{product.category}</span>
           {product.material && product.material !== "—" && (
             <span className="pill">{product.material}</span>
           )}
+          {discountPct > 0 && <span className="pill sale">Save {discountPct}%</span>}
           <button className={`wish ${wished ? "active" : ""}`} onClick={() => onToggleWish(product.id)} aria-label="Wishlist">
             {wished ? "♥" : "♡"}
           </button>
         </div>
         <h3>{product.name}</h3>
-        <p className="muted" style={{ fontSize: 14 }}>
+        <p className="muted card-meta">
           {product.variants.map((v) => `${v.pieces} pcs`).join(" · ")}
           {product.rating ? ` · ★ ${product.rating}` : ""}
         </p>
@@ -35,8 +37,8 @@ export default function ProductCard({ product, onOpen, onQuickAdd, wished, onTog
           {main.oldPrice && <span className="old">{formatRs(main.oldPrice)}</span>}
           <span className="muted" style={{ fontSize: 13 }}>{formatRs(Math.round(main.price / Math.max(1, main.pieces)))} / piece</span>
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button className="btn" style={{ flex: 1 }} onClick={() => onQuickAdd(product)}>Add to cart</button>
+        <div className="card-actions">
+          <button className="btn" onClick={() => onQuickAdd(product)}>Add to cart</button>
           <button className="btn secondary" onClick={() => onOpen(product)}>View</button>
         </div>
       </div>

@@ -58,48 +58,53 @@ export default function AdminShell({ children }) {
   ];
 
   return (
-    <div>
-      <header className="header">
-        <div className="wrap header-inner">
-          <a className="brand" href="/admin">Table <span>&amp;</span> Clay <span style={{ fontSize: 14, fontWeight: 600 }}>— Owner admin</span></a>
-          <div className="header-actions">
-            <a className="icon-btn" href="/" style={{ textDecoration: "none", color: "inherit" }}>View storefront</a>
-            {me && <button className="icon-btn" onClick={logout}>Log out</button>}
-          </div>
+    <div className="admin-shell">
+      <aside className="admin-sidebar">
+        <a className="admin-brand" href="/admin">Table <span>&amp;</span> Clay <span className="admin-brand-tag">Admin</span></a>
+        <nav className="admin-nav" aria-label="Admin">
+          <span className="admin-nav-label">Manage</span>
+          {nav.map(([label, href]) => (
+            <a key={href} href={href} className={`admin-nav-link${pathname === href ? " active" : ""}`} {...(pathname === href ? { "aria-current": "page" } : {})}>{label}</a>
+          ))}
+        </nav>
+        <div className="admin-sidebar-foot">
+          {store && (
+            <div className="admin-store-card">
+              <label htmlFor="admin-store-picker">Store</label>
+              <select id="admin-store-picker" value={store.id} onChange={(e) => selectStore(e.target.value)} aria-label="Choose store">
+                {me.stores.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name} ({s.slug}){s.isActive ? "" : " — inactive"}</option>
+                ))}
+              </select>
+              <span><span className="pill">{store.role || ""}</span></span>
+            </div>
+          )}
+          {me && <p className="admin-user">Signed in as {me.user?.email}</p>}
+          <a className="btn secondary" href="/" style={{ textDecoration: "none", textAlign: "center" }}>View storefront</a>
+          {me && <button className="btn secondary" onClick={logout}>Log out</button>}
         </div>
-      </header>
-      <main className="wrap" style={{ paddingTop: 24, paddingBottom: 48 }}>
+      </aside>
+      <main className="admin-main">
         {loading ? (
-          <p className="muted">Loading your account…</p>
+          <div aria-busy="true">
+            <p className="muted">Loading your account…</p>
+            <div className="admin-skeleton" style={{ width: "60%" }} />
+            <div className="admin-skeleton" style={{ width: "85%" }} />
+            <div className="admin-skeleton" style={{ width: "45%" }} />
+          </div>
         ) : status === 401 || !me ? (
-          <div>
+          <div className="admin-card" style={{ maxWidth: 520 }}>
             <h1>Sign in required</h1>
             <p className="muted">{error || "Your session has ended or you are not signed in."}</p>
             <p><a className="btn" href="/admin/login" style={{ textDecoration: "none" }}>Go to owner login</a></p>
           </div>
         ) : !store ? (
-          <div>
+          <div className="admin-card" style={{ maxWidth: 560 }}>
             <h1>No store found</h1>
             <p className="muted">Your account ({me.user?.email}) has no store membership. Ask a store owner/admin to add you, or seed the crockery store with your email in DEMO_OWNER_EMAILS.</p>
           </div>
         ) : (
-          <>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
-              {nav.map(([label, href]) => (
-                <a key={href} href={href} className="chip" style={{ textDecoration: "none", color: "inherit", background: pathname === href ? "var(--text)" : undefined, ...(pathname === href ? { color: "#fff" } : {}) }}>{label}</a>
-              ))}
-              <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
-                <label className="muted" style={{ fontSize: 13 }}>Store</label>
-                <select value={store.id} onChange={(e) => selectStore(e.target.value)} aria-label="Choose store">
-                  {me.stores.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name} ({s.slug}){s.isActive ? "" : " — inactive"}</option>
-                  ))}
-                </select>
-                <span className="pill">{store.role || ""}</span>
-              </span>
-            </div>
-            {children({ me, store })}
-          </>
+          children({ me, store })
         )}
       </main>
     </div>
@@ -108,7 +113,7 @@ export default function AdminShell({ children }) {
 
 export function AdminError({ error }) {
   if (!error) return null;
-  return <p role="alert" style={{ color: "var(--red)", fontWeight: 600 }}>{error}</p>;
+  return <p role="alert" className="admin-alert">{error}</p>;
 }
 
 export function AdminField({ label, children, hint }) {

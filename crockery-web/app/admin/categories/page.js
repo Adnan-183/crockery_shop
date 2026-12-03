@@ -57,10 +57,13 @@ function Categories({ store }) {
 
   return (
     <div>
-      <h1>Categories</h1>
+      <div className="admin-page-head">
+        <h1>Categories</h1>
+        <p className="muted">Categories shown in the storefront filter. Slugs must be unique per store.</p>
+      </div>
       <AdminError error={error} />
-      {notice && <p style={{ color: "var(--green)", fontWeight: 600 }}>{notice}</p>}
-      <form onSubmit={submit} style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 20, marginBottom: 20 }}>
+      {notice && <p className="admin-notice">{notice}</p>}
+      <form onSubmit={submit} className="admin-card">
         <h2>{editing ? `Edit: ${editing.name}` : "New category"}</h2>
         <AdminField label="Name *"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></AdminField>
         <AdminField label="Slug *"><input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} required placeholder="lowercase-letters-and-hyphens" hint="Unique per store. Used in the storefront category filter." /></AdminField>
@@ -68,25 +71,26 @@ function Categories({ store }) {
         <AdminField label="Image URL"><input type="url" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} /></AdminField>
         <AdminField label="Sort order"><input type="number" min="0" step="1" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></AdminField>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> Active (inactive categories are hidden on the storefront)</label>
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <div className="admin-btn-row">
           <button className="btn">{editing ? "Save category" : "Create category"}</button>
           {editing && <button type="button" className="btn secondary" onClick={() => { setEditing(null); setForm({ name: "", slug: "", description: "", imageUrl: "", isActive: true, sortOrder: 0 }); }}>Cancel edit</button>}
         </div>
       </form>
 
-      {loading ? <p className="muted">Loading…</p> : items.length === 0 ? (
-        <p className="muted">No categories yet.</p>
+      {loading ? <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div> : items.length === 0 ? (
+        <p className="admin-empty">No categories yet.</p>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th align="left">Name</th><th align="left">Slug</th><th align="left">Products</th><th align="left">Active</th><th /></tr></thead>
+        <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Name</th><th>Slug</th><th>Products</th><th>Active</th><th /></tr></thead>
           <tbody>
             {items.map((c) => (
-              <tr key={c.id} style={{ borderTop: "1px solid var(--border)" }}>
-                <td style={{ padding: "10px 8px" }}>{c.name}</td>
+              <tr key={c.id}>
+                <td>{c.name}</td>
                 <td>{c.slug}</td>
                 <td>{c._count?.products ?? "—"}</td>
                 <td>{c.isActive ? "Yes" : "No"}</td>
-                <td align="right" style={{ whiteSpace: "nowrap" }}>
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   <button className="btn ghost" onClick={() => { setEditing(c); setForm({ name: c.name || "", slug: c.slug || "", description: c.description || "", imageUrl: c.imageUrl || "", isActive: c.isActive !== false, sortOrder: c.sortOrder ?? 0 }); }}>Edit</button>
                   <button className="btn ghost" onClick={async () => {
                     if (!window.confirm(`Delete category "${c.name}"? Categories with products or children cannot be deleted.`)) return;
@@ -98,6 +102,7 @@ function Categories({ store }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

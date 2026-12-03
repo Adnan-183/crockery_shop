@@ -50,34 +50,38 @@ function Dashboard({ me, store }) {
 
   return (
     <div>
-      <h1>{store.name}</h1>
-      <p className="muted">Signed in as {me.user?.email} · Role: {store.role} · Store: {store.slug}{store.isActive ? "" : " (inactive)"} · Figures below are computed from the orders/products lists — there is no backend summary endpoint.</p>
+      <div className="admin-page-head">
+        <h1>{store.name}</h1>
+        <p className="muted">Signed in as {me.user?.email} · Role: {store.role} · Store: {store.slug}{store.isActive ? "" : " (inactive)"} · Figures below are computed from the orders/products lists — there is no backend summary endpoint.</p>
+      </div>
       <AdminError error={error} />
-      {loading ? <p className="muted">Loading…</p> : (
+      {loading ? <div aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div> : (
         <>
-          <div className="stats">
-            <div className="stat"><span className="muted">Today&apos;s sales (from list)</span><b>{formatRs(todaySales)}</b></div>
-            <div className="stat"><span className="muted">Orders today</span><b>{todayOrders.length}</b></div>
-            <div className="stat"><span className="muted">Average order today</span><b>{todayOrders.length ? formatRs(Math.round(todaySales / todayOrders.length)) : formatRs(0)}</b></div>
+          <div className="admin-stat-grid">
+            <div className="admin-stat"><span className="admin-stat-label">Today&apos;s sales (from list)</span><b>{formatRs(todaySales)}</b></div>
+            <div className="admin-stat"><span className="admin-stat-label">Orders today</span><b>{todayOrders.length}</b></div>
+            <div className="admin-stat"><span className="admin-stat-label">Average order today</span><b>{todayOrders.length ? formatRs(Math.round(todaySales / todayOrders.length)) : formatRs(0)}</b></div>
+            <div className="admin-stat"><span className="admin-stat-label">Products in catalogue</span><b>{products.length}</b></div>
+            <div className="admin-stat"><span className="admin-stat-label">Currency / timezone</span><b>{settings ? `${settings.currency} · ${settings.timezone}` : "—"}</b></div>
+            <div className="admin-stat"><span className="admin-stat-label">Advance payment</span><b>{settings?.advancePaymentPercent ? `${settings.advancePaymentPercent}% required` : "Not required"}</b></div>
           </div>
-          <div className="stats" style={{ marginTop: 14 }}>
-            <div className="stat"><span className="muted">Products in catalogue</span><b>{products.length}</b></div>
-            <div className="stat"><span className="muted">Currency / timezone</span><b>{settings ? `${settings.currency} · ${settings.timezone}` : "—"}</b></div>
-            <div className="stat"><span className="muted">Advance payment</span><b>{settings?.advancePaymentPercent ? `${settings.advancePaymentPercent}% required` : "Not required"}</b></div>
+          <div className="admin-panel">
+            <h2>Low stock (variant stock ≤ 8)</h2>
+            {lowStock.length === 0 ? <p className="muted">No low-stock variants in the first 50 products.</p> : (
+              <ul className="admin-list">{lowStock.map((l) => <li key={l}>{l}</li>)}</ul>
+            )}
           </div>
-          <h2 style={{ marginTop: 24 }}>Low stock (variant stock ≤ 8)</h2>
-          {lowStock.length === 0 ? <p className="muted">No low-stock variants in the first 50 products.</p> : (
-            <ul>{lowStock.map((l) => <li key={l}>{l}</li>)}</ul>
-          )}
-          <h2 style={{ marginTop: 24 }}>Recent orders</h2>
-          {orders.length === 0 ? <p className="muted">No orders yet.</p> : (
-            <ul>
-              {orders.slice(0, 8).map((o) => (
-                <li key={o.id}><a href={`/admin/orders/${o.id}`}>{o.orderNumber || o.id}</a> — {o.status} · {formatRs(Number(o.total || 0))} · {o.customer?.name || "Customer"}</li>
-              ))}
-            </ul>
-          )}
-          <p><a href="/admin/orders">View all orders →</a></p>
+          <div className="admin-panel">
+            <h2>Recent orders</h2>
+            {orders.length === 0 ? <p className="muted">No orders yet.</p> : (
+              <ul className="admin-list">
+                {orders.slice(0, 8).map((o) => (
+                  <li key={o.id}><a href={`/admin/orders/${o.id}`}>{o.orderNumber || o.id}</a> — <span className="admin-status">{o.status}</span> · {formatRs(Number(o.total || 0))} · {o.customer?.name || "Customer"}</li>
+                ))}
+              </ul>
+            )}
+            <p style={{ marginTop: 12 }}><a href="/admin/orders">View all orders →</a></p>
+          </div>
         </>
       )}
     </div>

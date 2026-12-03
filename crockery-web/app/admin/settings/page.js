@@ -65,24 +65,26 @@ function Settings({ store }) {
     }
   }
 
-  if (loading) return <p className="muted">Loading…</p>;
+  if (loading) return <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div>;
   if (!settings) return <AdminError error={error} />;
 
   return (
     <div>
-      <h1>Store settings — {store.name}</h1>
-      <p className="muted">Only currency, timezone, pre-booking and advance-payment settings are editable here. Contact/WhatsApp/branding are not part of this endpoint — change them in the seed data or via the store settings the backend exposes elsewhere, not here.</p>
+      <div className="admin-page-head">
+        <h1>Store settings — {store.name}</h1>
+        <p className="muted">Only currency, timezone, pre-booking and advance-payment settings are editable here. Contact/WhatsApp/branding are not part of this endpoint — change them in the seed data or via the store settings the backend exposes elsewhere, not here.</p>
+      </div>
       <AdminError error={error} />
-      {notice && <p style={{ color: "var(--green)", fontWeight: 600 }}>{notice}</p>}
-      <form onSubmit={save}>
+      {notice && <p className="admin-notice">{notice}</p>}
+      <form onSubmit={save} className="admin-card">
         <AdminField label="Currency (3-letter code) *"><input value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} required hint="Changing this does NOT convert existing prices." /></AdminField>
         <AdminField label="Timezone (IANA) *"><input value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} required placeholder="Asia/Karachi" /></AdminField>
         <AdminField label="Pre-order ships from (leave blank to stop pre-booking)"><input type="datetime-local" value={form.preorderShipsFrom} onChange={(e) => setForm({ ...form, preorderShipsFrom: e.target.value })} /></AdminField>
         <AdminField label="Advance payment percent (1–100, leave blank for none)"><input type="number" min="1" max="100" step="1" value={form.advancePaymentPercent} onChange={(e) => setForm({ ...form, advancePaymentPercent: e.target.value })} hint="When set, checkout requires advancePayment {method, reference}." /></AdminField>
 
         <h2>Advance payment accounts</h2>
-        {form.advancePaymentAccounts.length === 0 ? <p className="muted">No accounts. Add one below if you set an advance percent.</p> : (
-          <ul>
+        {form.advancePaymentAccounts.length === 0 ? <p className="admin-empty">No accounts. Add one below if you set an advance percent.</p> : (
+          <ul className="admin-list">
             {form.advancePaymentAccounts.map((a, i) => (
               <li key={`${a.accountNumber}-${i}`}>{a.method}: {a.accountTitle} — {a.accountNumber}{a.bankName ? ` (${a.bankName})` : ""}
                 {" "}<button type="button" className="btn ghost" onClick={() => setForm({ ...form, advancePaymentAccounts: form.advancePaymentAccounts.filter((_, j) => j !== i) })}>Remove</button>
@@ -90,7 +92,7 @@ function Settings({ store }) {
             ))}
           </ul>
         )}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 }}>
+        <div className="admin-form-grid">
           <AdminField label="Method">
             <select value={account.method} onChange={(e) => setAccount({ ...account, method: e.target.value })}>
               <option>BANK_TRANSFER</option><option>JAZZCASH</option><option>EASYPAISA</option>
@@ -106,7 +108,7 @@ function Settings({ store }) {
           setForm({ ...form, advancePaymentAccounts: [...form.advancePaymentAccounts, { method: account.method, accountTitle: account.accountTitle, accountNumber: account.accountNumber, ...(account.bankName ? { bankName: account.bankName } : {}) }] });
           setAccount({ method: "BANK_TRANSFER", accountTitle: "", accountNumber: "", bankName: "" });
         }}>Add account</button>
-        <div style={{ marginTop: 16 }}><button className="btn">Save settings</button></div>
+        <div className="admin-btn-row"><button className="btn">Save settings</button></div>
       </form>
     </div>
   );

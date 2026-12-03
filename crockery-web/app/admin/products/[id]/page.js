@@ -100,17 +100,19 @@ function ProductDetail({ store }) {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not adjust stock."); }
   }
 
-  if (loading) return <p className="muted">Loading…</p>;
+  if (loading) return <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div>;
   if (!product) return <div><AdminError error={error} /><p><a href="/admin/products">← Back to products</a></p></div>;
 
   return (
     <div>
       <p><a href="/admin/products">← Back to products</a></p>
-      <h1>{product.name}</h1>
+      <div className="admin-page-head">
+        <h1>{product.name}</h1>
+      </div>
       <AdminError error={error} />
-      {notice && <p style={{ color: "var(--green)", fontWeight: 600 }}>{notice}</p>}
+      {notice && <p className="admin-notice">{notice}</p>}
 
-      <form onSubmit={saveProduct} style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 20, marginBottom: 20 }}>
+      <form onSubmit={saveProduct} className="admin-card">
         <h2>Product details</h2>
         <AdminField label="Name *"><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></AdminField>
         <AdminField label="Description"><input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></AdminField>
@@ -126,7 +128,7 @@ function ProductDetail({ store }) {
       <h2>Variants</h2>
       <p className="muted">Price is the base price; discount % is applied at checkout. Stock shown is the variant&apos;s recorded stock — use Adjust stock to change live inventory.</p>
       {(product.variants || []).map((v) => (
-        <div key={v.id} style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 16, marginBottom: 12 }}>
+        <div key={v.id} className="admin-card" style={{ marginBottom: 12 }}>
           <b>{v.name}</b> · {formatRs(Number(v.price))}{Number(v.discount || 0) > 0 ? ` · ${v.discount}% off` : ""} · {v.size}{v.color ? ` · ${v.color}` : ""} · SKU {v.sku} · Stock {v.stock}
           <VariantForm
             variant={v}
@@ -137,7 +139,7 @@ function ProductDetail({ store }) {
               catch (err) { setError(err instanceof Error ? err.message : "Could not delete the variant."); }
             }}
           />
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, alignItems: "end" }}>
+          <div className="admin-adjust-row">
             <AdminField label="Adjust stock (signed change)">
               <input type="number" step="1" placeholder="e.g. 10 or -5" value={(adjust[v.id] || {}).delta || ""} onChange={(e) => setAdjust((s) => ({ ...s, [v.id]: { ...(s[v.id] || {}), delta: e.target.value } }))} />
             </AdminField>
@@ -147,7 +149,7 @@ function ProductDetail({ store }) {
         </div>
       ))}
 
-      <form onSubmit={createVariant} style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 20, marginBottom: 20 }}>
+      <form onSubmit={createVariant} className="admin-card">
         <h2>Add variant</h2>
         <AdminField label="Name"><input value={newVariant.name} onChange={(e) => setNewVariant({ ...newVariant, name: e.target.value })} placeholder="Product name - size" /></AdminField>
         <AdminField label="Price (Rs) *"><input type="number" min="0" step="0.01" value={newVariant.price} onChange={(e) => setNewVariant({ ...newVariant, price: e.target.value })} required /></AdminField>
@@ -161,8 +163,8 @@ function ProductDetail({ store }) {
 
       <h2>Images (by URL)</h2>
       <p className="muted">Images are stored as URLs. File upload is a separate backend flow and is not offered here.</p>
-      {media.length === 0 ? <p className="muted">No images yet.</p> : (
-        <ul>
+      {media.length === 0 ? <p className="admin-empty">No images yet.</p> : (
+        <ul className="admin-list">
           {media.map((m) => (
             <li key={m.id}>
               <a href={m.url} target="_blank" rel="noreferrer">{m.altText || m.url}</a>
@@ -200,7 +202,7 @@ function VariantForm({ variant, onSave, onDelete }) {
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave({ name: f.name, price: Number(f.price), sku: f.sku, discount: Number(f.discount || 0), size: f.size, color: f.color || null }); }} style={{ marginTop: 10 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
+      <div className="admin-form-grid">
         <AdminField label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></AdminField>
         <AdminField label="Price"><input type="number" min="0" step="0.01" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></AdminField>
         <AdminField label="SKU"><input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></AdminField>
@@ -208,7 +210,7 @@ function VariantForm({ variant, onSave, onDelete }) {
         <AdminField label="Size"><input value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} /></AdminField>
         <AdminField label="Colour"><input value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} /></AdminField>
       </div>
-      <div style={{ display: "flex", gap: 8 }}>
+      <div className="admin-btn-row">
         <button className="btn secondary">Save variant</button>
         <button type="button" className="btn ghost" onClick={onDelete}>Delete variant</button>
       </div>

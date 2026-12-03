@@ -62,18 +62,21 @@ function OrderDetail({ store }) {
     }
   }
 
-  if (loading) return <p className="muted">Loading…</p>;
+  if (loading) return <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div>;
   if (!order) return <div><AdminError error={error} /><p><a href="/admin/orders">← Back to orders</a></p></div>;
 
   const addr = order.shippingAddress || {};
   return (
     <div>
       <p><a href="/admin/orders">← Back to orders</a></p>
-      <h1>{order.orderNumber || order.id}</h1>
-      <p className="muted">Status: <b>{order.status}</b> · Payment: {order.paymentMethod || "—"} · {order.paymentStatus || "—"} · Placed: {order.createdAt ? new Date(order.createdAt).toLocaleString() : "—"}</p>
+      <div className="admin-page-head">
+        <h1>{order.orderNumber || order.id}</h1>
+        <p className="muted">Status: <span className="admin-status">{order.status}</span> · Payment: {order.paymentMethod || "—"} · {order.paymentStatus || "—"} · Placed: {order.createdAt ? new Date(order.createdAt).toLocaleString() : "—"}</p>
+      </div>
       <AdminError error={error} />
-      {notice && <p style={{ color: "var(--green)", fontWeight: 600 }}>{notice}</p>}
+      {notice && <p className="admin-notice">{notice}</p>}
 
+      <div className="admin-card">
       <h2>Customer &amp; delivery</h2>
       <p>
         {order.customer?.name}<br />
@@ -82,21 +85,24 @@ function OrderDetail({ store }) {
         {addr.addressLine1}{addr.addressLine2 ? `, ${addr.addressLine2}` : ""}<br />
         {addr.city}{addr.stateProvince ? `, ${addr.stateProvince}` : ""}{addr.postalCode ? ` ${addr.postalCode}` : ""}{addr.country ? `, ${addr.country}` : ""}
       </p>
+      </div>
 
       <h2>Items</h2>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead><tr><th align="left">Item</th><th align="right">Unit</th><th align="right">Qty</th><th align="right">Line total</th></tr></thead>
+      <div className="admin-table-wrap">
+      <table className="admin-table">
+        <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>Unit</th><th style={{ textAlign: "right" }}>Qty</th><th style={{ textAlign: "right" }}>Line total</th></tr></thead>
         <tbody>
           {(order.items || []).map((item) => (
-            <tr key={item.id} style={{ borderTop: "1px solid var(--border)" }}>
-              <td style={{ padding: "10px 8px" }}>{item.productName} — {item.variantName}<br /><span className="muted" style={{ fontSize: 13 }}>{item.sku}</span></td>
-              <td align="right">{formatRs(Number(item.effectiveUnitPrice || item.baseUnitPrice || 0))}</td>
-              <td align="right">{item.quantity}</td>
-              <td align="right">{formatRs(Number(item.lineTotal || 0))}</td>
+            <tr key={item.id}>
+              <td>{item.productName} — {item.variantName}<br /><span className="muted" style={{ fontSize: 13 }}>{item.sku}</span></td>
+              <td style={{ textAlign: "right" }}>{formatRs(Number(item.effectiveUnitPrice || item.baseUnitPrice || 0))}</td>
+              <td style={{ textAlign: "right" }}>{item.quantity}</td>
+              <td style={{ textAlign: "right" }}>{formatRs(Number(item.lineTotal || 0))}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
       {order.totals && (
         <div className="totals" style={{ maxWidth: 360, marginLeft: "auto" }}>
           <div><span>Subtotal</span><span>{formatRs(Number(order.totals.subtotal || 0))}</span></div>
@@ -107,13 +113,13 @@ function OrderDetail({ store }) {
       )}
 
       {order.advancePayment && (
-        <div style={{ marginTop: 20 }}>
+        <div className="admin-card" style={{ marginTop: 20 }}>
           <h2>Advance payment</h2>
           <p>Status: {order.advancePayment.status} · Method: {order.advancePayment.method} · Amount: {formatRs(Number(order.advancePayment.amount || 0))} · Reference: {order.advancePayment.reference}</p>
           {order.advancePayment.status === "SUBMITTED" && (
             <>
               <AdminField label="Review note"><input value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} /></AdminField>
-              <div style={{ display: "flex", gap: 8 }}>
+              <div className="admin-btn-row">
                 <button className="btn" onClick={() => review("VERIFIED")}>Verify advance</button>
                 <button className="btn secondary" onClick={() => review("REJECTED")}>Reject advance</button>
               </div>
@@ -122,9 +128,10 @@ function OrderDetail({ store }) {
         </div>
       )}
 
-      <h2 style={{ marginTop: 24 }}>Change status</h2>
+      <div className="admin-panel">
+      <h2>Change status</h2>
       <p className="muted">Allowed next statuses (backend rules): {(order.allowedTransitions || []).join(", ") || "none — terminal status"}. Cancel is separate and restores stock where recorded.</p>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className="admin-btn-row">
         {(order.allowedTransitions || []).map((s) => (
           <button key={s} className="btn secondary" onClick={() => changeStatus(s)}>Mark {s}</button>
         ))}
@@ -136,6 +143,7 @@ function OrderDetail({ store }) {
         </div>
       )}
       {order.cancellationReason && <p className="muted">Cancellation reason: {order.cancellationReason}</p>}
+      </div>
     </div>
   );
 }

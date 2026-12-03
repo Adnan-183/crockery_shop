@@ -83,7 +83,10 @@ function Products({ store }) {
 
   return (
     <div>
-      <h1>Products</h1>
+      <div className="admin-page-head">
+        <h1>Products</h1>
+        <p className="muted">Manage the catalogue, variants and stock for this store.</p>
+      </div>
       <AdminError error={error} />
       <div className="toolbar">
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products…" aria-label="Search products" />
@@ -92,7 +95,7 @@ function Products({ store }) {
       </div>
 
       {showCreate && (
-        <form onSubmit={create} style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: 20, marginBottom: 20 }}>
+        <form onSubmit={create} className="admin-card">
           <h2>New product</h2>
           <AdminField label="Title *"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></AdminField>
           <AdminField label="Description"><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></AdminField>
@@ -114,26 +117,28 @@ function Products({ store }) {
         </form>
       )}
 
-      {loading ? <p className="muted">Loading…</p> : products.length === 0 ? (
-        <p className="muted">No products found.</p>
+      {loading ? <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div> : products.length === 0 ? (
+        <p className="admin-empty">No products found.</p>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th align="left">Product</th><th align="left">Category</th><th align="left">Variants</th><th align="right">From</th><th /></tr></thead>
+        <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Product</th><th>Category</th><th>Variants</th><th style={{ textAlign: "right" }}>From</th><th /></tr></thead>
           <tbody>
             {products.map((p) => (
-              <tr key={p.id} style={{ borderTop: "1px solid var(--border)" }}>
-                <td style={{ padding: "10px 8px" }}><a href={`/admin/products/${p.id}`}>{p.name}</a><br /><span className="muted" style={{ fontSize: 13 }}>{p.slug}</span></td>
+              <tr key={p.id}>
+                <td><a href={`/admin/products/${p.id}`}>{p.name}</a><br /><span className="muted" style={{ fontSize: 13 }}>{p.slug}</span></td>
                 <td>{p.category?.name || "—"}</td>
                 <td>{(p.variants || []).length}</td>
-                <td align="right">{(p.variants || []).length ? formatRs(Math.min(...p.variants.map((v) => Number(v.price) * (1 - Number(v.discount || 0) / 100)))) : "—"}</td>
-                <td align="right"><button className="btn ghost" onClick={() => remove(p.id, p.name)}>Delete</button></td>
+                <td style={{ textAlign: "right" }}>{(p.variants || []).length ? formatRs(Math.min(...p.variants.map((v) => Number(v.price) * (1 - Number(v.discount || 0) / 100)))) : "—"}</td>
+                <td style={{ textAlign: "right" }}><button className="btn ghost" onClick={() => remove(p.id, p.name)}>Delete</button></td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {meta && (
-        <div style={{ display: "flex", gap: 8, marginTop: 16, alignItems: "center" }}>
+        <div className="admin-btn-row">
           <button className="btn secondary" disabled={page <= 1} onClick={() => { const p = page - 1; setPage(p); load(p, search); }}>← Previous</button>
           <span className="muted">Page {meta.currentPage || page} of {meta.totalPages || 1} · {meta.total ?? products.length} products</span>
           <button className="btn secondary" disabled={meta.totalPages && page >= meta.totalPages} onClick={() => { const p = page + 1; setPage(p); load(p, search); }}>Next →</button>
