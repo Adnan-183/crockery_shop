@@ -22,6 +22,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "tsx src/database/seeds/seed.ts",
     "seed:demo": "tsx src/database/seeds/demo-stores.ts",
+    "seed:crockery": "tsx src/database/seeds/crockery-store.ts",
     "seed:basant": "tsx src/database/seeds/basant-kites.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "npm run typecheck && npm test && npm run build"

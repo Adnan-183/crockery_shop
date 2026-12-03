@@ -1,0 +1,35 @@
+# Local Postgres for the crockery ecommerce backend.
+# Postgres ONLY — no app containers. The backend and frontend run with
+# `npm run start:dev` / `npm run dev` on your machine (see RUNBOOK.md),
+# so logs and restarts stay visible while you develop.
+#
+# Usage:
+#   docker compose up -d        # start Postgres
+#   docker compose down         # stop it (data kept in the pgdata volume)
+#   docker compose down -v      # stop AND delete all local data
+#
+# The database name/user/password below are LOCAL-ONLY placeholders.
+# They must match DATABASE_URL in crockery-backend/.env
+# (postgresql://crockery:crockery@localhost:5432/crockery_shop).
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: crockery-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crockery
+      POSTGRES_PASSWORD: crockery
+      POSTGRES_DB: crockery_shop
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crockery -d crockery_shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
