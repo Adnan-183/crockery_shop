@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #f4f7fb;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #111827;
+      padding: 30px 15px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
+    }
+
+    .header {
+      background: linear-gradient(135deg, #111827, #1f2937);
+      padding: 45px 35px;
+      text-align: center;
+      color: white;
+    }
+
+    .header h1 {
+      font-size: 30px;
+      margin-bottom: 12px;
+    }
+
+    .header p {
+      color: #d1d5db;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .content {
+      padding: 40px 35px;
+    }
+
+    .greeting {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 18px;
+    }
+
+    .message {
+      font-size: 15px;
+      line-height: 1.8;
+      color: #4b5563;
+      margin-bottom: 30px;
+    }
+
+    .alert-box {
+      background-color: #fff7ed;
+      border: 1px solid #fdba74;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 35px;
+    }
+
+    .alert-box strong {
+      color: #9a3412;
+      display: block;
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+
+    .alert-box p {
+      color: #7c2d12;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .section-title {
+      font-size: 20px;
+      font-weight: bold;
+      margin-bottom: 20px;
+      color: #111827;
+    }
+
+    .order-card {
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 35px;
+    }
+
+    .order-card table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .order-card td {
+      padding: 16px 20px;
+      border-bottom: 1px solid #f3f4f6;
+      font-size: 14px;
+    }
+
+    .order-card tr:last-child td {
+      border-bottom: none;
+    }
+
+    .label {
+      color: #6b7280;
+      width: 40%;
+    }
+
+    .value {
+      font-weight: bold;
+      text-align: right;
+      color: #111827;
+    }
+
+    .products {
+      margin-bottom: 35px;
+    }
+
+    .product {
+      padding: 18px 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .product:last-child {
+      border-bottom: none;
+    }
+
+    .product-name {
+      font-size: 16px;
+      font-weight: bold;
+      margin-bottom: 8px;
+      color: #111827;
+    }
+
+    .product-meta {
+      font-size: 14px;
+      color: #6b7280;
+      line-height: 1.7;
+    }
+
+    .summary {
+      border-top: 2px solid #e5e7eb;
+      padding-top: 24px;
+      margin-top: 20px;
+    }
+
+    .summary table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .summary td {
+      padding: 10px 0;
+      font-size: 15px;
+    }
+
+    .grand-total {
+      font-size: 22px;
+      font-weight: bold;
+      color: #111827;
+    }
+
+    .button-wrapper {
+      text-align: center;
+      margin-top: 40px;
+    }
+
+    .button {
+      display: inline-block;
+      padding: 16px 32px;
+      background: #111827;
+      color: #ffffff !important;
+      text-decoration: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: bold;
+    }
+
+    .small-text {
+      margin-top: 18px;
+      text-align: center;
+      color: #6b7280;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .footer {
+      background-color: #f9fafb;
+      padding: 28px;
+      text-align: center;
+      color: #6b7280;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+
+    @media only screen and (max-width: 600px) {
+      .header,
+      .content,
+      .footer {
+        padding: 25px 20px;
+      }
+
+      .header h1 {
+        font-size: 24px;
+      }
+
+      .order-card td {
+        display: block;
+        width: 100%;
+        text-align: left !important;
+      }
+
+      .value {
+        margin-top: 6px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <div class="header">
+      <h1>Complete Your Order</h1>
+
+      <p>
+        Your order is almost complete.
+        Complete your payment to confirm and process your purchase.
+      </p>
+    </div>
+
+    <div class="content">
+
+      <div class="greeting">
+        Hello {{customerName}},
+      </div>
+
+      <div class="message">
+        We noticed that your payment for order
+        <strong>#{{orderId}}</strong>
+        has not been completed yet.
+        Your selected items are still reserved temporarily.
+      </div>
+
+      <div class="alert-box">
+        <strong>Payment Pending</strong>
+
+        <p>
+          Please complete your payment soon to avoid automatic cancellation of your order.
+        </p>
+      </div>
+
+      <div class="section-title">
+        Order Details
+      </div>
+
+      <div class="order-card">
+        <table>
+
+          <tr>
+            <td class="label">Order ID</td>
+            <td class="value">#{{orderId}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Order Date</td>
+            <td class="value">{{orderDate}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Payment Method</td>
+            <td class="value">{{paymentMethod}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Shipping Address</td>
+            <td class="value">{{shippingAddress}}</td>
+          </tr>
+
+        </table>
+      </div>
+
+      <div class="section-title">
+        Order Items
+      </div>
+
+      <div class="products">
+
+        {{#each products}}
+          <div class="product">
+
+            <div class="product-name">
+              {{this.name}}
+            </div>
+
+            <div class="product-meta">
+              Quantity: {{this.quantity}} <br />
+              Unit Price: ${{this.price}} <br />
+              Total: ${{this.total}}
+            </div>
+
+          </div>
+        {{/each}}
+
+      </div>
+
+      <div class="summary">
+
+        <table>
+
+          <tr>
+            <td>Subtotal</td>
+            <td align="right">${{subtotal}}</td>
+          </tr>
+
+          <tr>
+            <td>Shipping</td>
+            <td align="right">${{shipping}}</td>
+          </tr>
+
+          <tr>
+            <td>Tax</td>
+            <td align="right">${{tax}}</td>
+          </tr>
+
+          <tr>
+            <td class="grand-total">Grand Total</td>
+            <td align="right" class="grand-total">
+              ${{total}}
+            </td>
+          </tr>
+
+        </table>
+
+      </div>
+
+      <div class="button-wrapper">
+        <a href="{{paymentUrl}}" class="button">
+          Complete Payment
+        </a>
+      </div>
+
+      <div class="small-text">
+        If you already completed your payment,
+        please ignore this email.
+      </div>
+
+    </div>
+
+    <div class="footer">
+      © {{year}} {{storeName}} <br />
+      This email was sent regarding your recent order activity.
+    </div>
+
+  </div>
+
+</body>
+</html>

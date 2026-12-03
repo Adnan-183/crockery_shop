@@ -1,0 +1,162 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+
+  <style>
+    body {
+      background: #f4f7fb;
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      color: #111827;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: auto;
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .header {
+      padding: 30px;
+      text-align: center;
+      background: #111827;
+      color: white;
+    }
+
+    .content {
+      padding: 30px;
+    }
+
+    .status {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 30px;
+      font-weight: bold;
+      margin: 20px 0;
+      background: #f3f4f6;
+    }
+
+    .details {
+      margin-top: 25px;
+    }
+
+    .details table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .details td {
+      padding: 12px 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .label {
+      color: #6b7280;
+    }
+
+    .value {
+      font-weight: bold;
+      text-align: right;
+    }
+
+    .footer {
+      padding: 25px;
+      text-align: center;
+      color: #6b7280;
+      font-size: 13px;
+      background: #f9fafb;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <div class="header">
+      <h1>Payment Update</h1>
+    </div>
+
+    <div class="content">
+
+      <h2>Hello {{customerName}},</h2>
+
+      <p>
+        Your payment status for order
+        <strong>#{{orderId}}</strong>
+        has been updated.
+      </p>
+
+      <div class="status">
+        Status: {{paymentStatus}}
+      </div>
+
+      <div class="details">
+        <table>
+
+          <tr>
+            <td class="label">Order ID</td>
+            <td class="value">#{{orderId}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Amount</td>
+            <td class="value">${{amount}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Payment Method</td>
+            <td class="value">{{paymentMethod}}</td>
+          </tr>
+
+          {{#if transactionId}}
+          <tr>
+            <td class="label">Transaction ID</td>
+            <td class="value">{{transactionId}}</td>
+          </tr>
+          {{/if}}
+
+        </table>
+      </div>
+
+      {{#if isPaid}}
+        <p style="margin-top: 25px;">
+          Your payment was received successfully.
+          Your order is now being processed.
+        </p>
+      {{/if}}
+
+      {{#if isPending}}
+        <p style="margin-top: 25px;">
+          Your payment is still pending.
+          We will notify you once the payment is confirmed.
+        </p>
+      {{/if}}
+
+      {{#if isFailed}}
+        <p style="margin-top: 25px;">
+          Unfortunately, your payment could not be processed.
+          Please try again using another payment method.
+        </p>
+      {{/if}}
+
+      {{#if isRefunded}}
+        <p style="margin-top: 25px;">
+          Your payment has been refunded successfully.
+        </p>
+      {{/if}}
+
+    </div>
+
+    <div class="footer">
+      © {{year}} Your Store. All rights reserved.
+    </div>
+
+  </div>
+
+</body>
+</html>

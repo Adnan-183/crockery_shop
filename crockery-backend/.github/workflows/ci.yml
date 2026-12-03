@@ -1,0 +1,91 @@
+# Runs on every pull request into main and again on main after the merge.
+# Every step except "Lint (report only)" must pass. Nothing here can reach the
+# production database: DATABASE_URL points at the throwaway Postgres service
+# below, and the database test suites refuse any other host.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Backend - typecheck, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ecommerce_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ecommerce_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ecommerce_test
+      # Test-only values. None of these is a real credential.
+      JWT_SECRET_KEY: ci-only-jwt-secret-not-used-anywhere-else-0123456789
+      JWT_EXPIRES_IN: 15m
+      DEFAULT_USER_EMAIL: ci.admin@example.test
+      DEFAULT_USER_PASSWORD: Ci-only-Password-1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Typecheck (app and tests)
+        run: npm run typecheck
+
+      - name: Unit and HTTP tests
+        run: npx jest --ci
+
+      - name: Prepare test database (migrations + seed)
+        run: |
+          npx prisma migrate deploy
+          npm run seed
+
+      - name: Real-database tests
+        run: npm run test:db
+
+      - name: Build
+        run: npm run build
+
+      - name: Production dependencies have no critical advisories
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Lint (report only)
+        # The backend still has older lint debt (mostly formatting); see the
+        # audit report. This step shows the count without blocking merges.
+        continue-on-error: true
+        run: |
+          npx eslint "{src,test}/**/*.ts" -f json -o eslint.json || true
+          node -e "const r=require('./eslint.json');const e=r.reduce((n,f)=>n+f.errorCount,0);console.log(e+' lint errors');require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Backend lint: '+e+' errors (not blocking)\n')"

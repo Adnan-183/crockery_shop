@@ -1,0 +1,286 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #f4f7fb;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #1f2937;
+      padding: 30px 15px;
+    }
+
+    .container {
+      max-width: 650px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    }
+
+    .header {
+      background-color: #111827;
+      color: white;
+      padding: 35px 30px;
+      text-align: center;
+    }
+
+    .header h1 {
+      font-size: 28px;
+      margin-bottom: 10px;
+    }
+
+    .header p {
+      color: #d1d5db;
+      font-size: 15px;
+    }
+
+    .content {
+      padding: 35px 30px;
+    }
+
+    .greeting {
+      font-size: 18px;
+      margin-bottom: 15px;
+      font-weight: bold;
+    }
+
+    .message {
+      color: #4b5563;
+      line-height: 1.7;
+      margin-bottom: 30px;
+      font-size: 15px;
+    }
+
+    .order-box {
+      background-color: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 30px;
+    }
+
+    .order-box table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .order-box td {
+      padding: 10px 0;
+      font-size: 14px;
+    }
+
+    .order-box .label {
+      color: #6b7280;
+      width: 40%;
+    }
+
+    .order-box .value {
+      font-weight: bold;
+      color: #111827;
+    }
+
+    .products-title {
+      font-size: 18px;
+      margin-bottom: 20px;
+      font-weight: bold;
+    }
+
+    .product {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 18px 0;
+    }
+
+    .product:last-child {
+      border-bottom: none;
+    }
+
+    .product-name {
+      font-size: 16px;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+
+    .product-details {
+      color: #6b7280;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .summary {
+      margin-top: 30px;
+      border-top: 2px solid #e5e7eb;
+      padding-top: 20px;
+    }
+
+    .summary table {
+      width: 100%;
+    }
+
+    .summary td {
+      padding: 8px 0;
+      font-size: 15px;
+    }
+
+    .summary .total {
+      font-size: 20px;
+      font-weight: bold;
+      color: #111827;
+    }
+
+    .button-wrapper {
+      text-align: center;
+      margin-top: 35px;
+    }
+
+    .button {
+      display: inline-block;
+      padding: 14px 28px;
+      background-color: #111827;
+      color: white !important;
+      text-decoration: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: bold;
+    }
+
+    .footer {
+      background-color: #f9fafb;
+      padding: 25px 30px;
+      text-align: center;
+      color: #6b7280;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    @media only screen and (max-width: 600px) {
+      .content,
+      .header,
+      .footer {
+        padding: 25px 20px;
+      }
+
+      .header h1 {
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <div class="header">
+      <h1>Order Confirmed 🎉</h1>
+      <p>Thank you for your purchase</p>
+    </div>
+
+    <div class="content">
+
+      <div class="greeting">
+        Hello {{customerName}},
+      </div>
+
+      <div class="message">
+        Thank you for placing your order with us.
+        We’ve received your order and it is now being processed.
+      </div>
+
+      <div class="order-box">
+        <table>
+          <tr>
+            <td class="label">Order ID</td>
+            <td class="value">#{{orderId}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Order Date</td>
+            <td class="value">{{orderDate}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Payment Method</td>
+            <td class="value">{{paymentMethod}}</td>
+          </tr>
+
+          <tr>
+            <td class="label">Shipping Address</td>
+            <td class="value">{{shippingAddress}}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="products-title">
+        Order Items
+      </div>
+
+      {{#each products}}
+        <div class="product">
+
+          <div class="product-name">
+            {{this.name}}
+          </div>
+
+          <div class="product-details">
+            Quantity: {{this.quantity}} <br />
+            Price: ${{this.price}} <br />
+            Total: ${{this.total}}
+          </div>
+
+        </div>
+      {{/each}}
+
+      <div class="summary">
+
+        <table>
+          <tr>
+            <td>Subtotal</td>
+            <td align="right">${{subtotal}}</td>
+          </tr>
+
+          <tr>
+            <td>Shipping</td>
+            <td align="right">${{shipping}}</td>
+          </tr>
+
+          <tr>
+            <td>Tax</td>
+            <td align="right">${{tax}}</td>
+          </tr>
+
+          <tr>
+            <td class="total">Grand Total</td>
+            <td align="right" class="total">
+              ${{total}}
+            </td>
+          </tr>
+        </table>
+
+      </div>
+
+      <div class="button-wrapper">
+        <a href="{{trackingUrl}}" class="button">
+          Track Your Order
+        </a>
+      </div>
+
+    </div>
+
+    <div class="footer">
+      © {{year}} {{storeName}} <br />
+      Thank you for shopping with us.
+    </div>
+
+  </div>
+</body>
+</html>
