@@ -171,9 +171,18 @@ export async function deleteAdminCategory(storeId, categoryId) {
 // updatedAt, itemCount, totalQuantity}. Detail adds shippingAddress, items,
 // totals, allowedTransitions, canCancel.
 export const MERCHANT_STATUSES = ["CONFIRMED", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED"];
-export async function listStoreOrders(storeId, { page = 1, limit = 20, search = "", status } = {}) {
-  const body = await request(`/stores/${storeId}/orders${q({ page, limit, search, status })}`);
+export async function listStoreOrders(storeId, { page = 1, limit = 20, search = "", status, source } = {}) {
+  const body = await request(`/stores/${storeId}/orders${q({ page, limit, search, status, source })}`);
   return unwrapList(body);
+}
+// Staff-entered order (WhatsApp / phone / in-store). Body: {source, orderKey,
+// firstName, lastName?, phone, email?, shippingAddress, note?, items:
+// [{productVariantId, quantity}], advancePayment?: {method, reference, amount}}.
+// Prices come from the server. Reusing orderKey on a retry returns the same
+// order instead of creating a second one.
+export const ORDER_SOURCES = [["WHATSAPP", "WhatsApp"], ["PHONE", "Phone call"], ["IN_STORE", "In-store"]];
+export async function createStoreOrder(storeId, payload) {
+  return unwrap(await request(`/stores/${storeId}/orders`, json("POST", payload)));
 }
 export async function getStoreOrder(storeId, orderId) {
   return unwrap(await request(`/stores/${storeId}/orders/${orderId}`));

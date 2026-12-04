@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { AdvancePaymentStatus, OrderPaymentStatus, OrderStatus, PaymentMethod } from '@prisma/client';
+import { AdvancePaymentStatus, OrderPaymentStatus, OrderSource, OrderStatus, PaymentMethod } from '@prisma/client';
 import {
   IsEnum,
   IsIn,
@@ -69,6 +69,11 @@ export class GetStoreOrdersQueryDto {
   @IsOptional()
   @IsEnum(OrderStatus)
   status?: OrderStatus;
+
+  @ApiProperty({ enum: OrderSource, required: false, description: 'Where the order came from (website checkout, WhatsApp, phone, in-store)' })
+  @IsOptional()
+  @IsEnum(OrderSource)
+  source?: OrderSource;
 
   @ApiProperty({ enum: PaymentMethod, required: false })
   @IsOptional()

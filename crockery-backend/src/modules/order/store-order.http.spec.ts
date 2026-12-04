@@ -16,13 +16,14 @@ import {
   StoreMemberGuard,
   StoreRoleGuard,
 } from '../../core/guards';
+import { CheckoutService } from './checkout.service';
 import { StoreOrderController } from './store-order.controller';
 import { StoreOrderService } from './store-order.service';
 
 const reflector = new Reflector();
 const proto = StoreOrderController.prototype;
 const reads = [proto.findAll, proto.findOne];
-const writes = [proto.updateStatus, proto.cancel, proto.reviewAdvancePayment];
+const writes = [proto.create, proto.updateStatus, proto.cancel, proto.reviewAdvancePayment];
 
 function canRun(handler: (...args: any[]) => any, user: any, storeRole?: StoreRole) {
   const guard = new StoreRoleGuard(reflector);
@@ -58,12 +59,12 @@ describe('StoreOrderController - guards, routes & roles', () => {
     expect(Reflect.getMetadata('path', StoreOrderController)).toBe('stores/:storeId/orders');
   });
 
-  it('exposes no delete, create or payment-confirmation handler', () => {
+  it('exposes no delete or payment-confirmation handler; create is the staff manual-order entry', () => {
     const handlers = Object.getOwnPropertyNames(proto).filter((n) => n !== 'constructor');
-    expect(handlers.sort()).toEqual(['cancel', 'findAll', 'findOne', 'reviewAdvancePayment', 'updateStatus']);
+    expect(handlers.sort()).toEqual(['cancel', 'create', 'findAll', 'findOne', 'reviewAdvancePayment', 'updateStatus']);
   });
 
-  it('marks both write handlers OWNER/ADMIN only', () => {
+  it('marks every write handler OWNER/ADMIN only', () => {
     for (const handler of writes) {
       expect(reflector.get(STORE_ROLES_KEY, handler)).toEqual([StoreRole.OWNER, StoreRole.ADMIN]);
       expect(Reflect.getMetadata('__guards__', handler)).toEqual([StoreRoleGuard]);
@@ -83,7 +84,7 @@ describe('StoreOrderController - guards, routes & roles', () => {
     }
   });
 
-  it('M/N. STAFF cannot update status or cancel', () => {
+  it('M/N. STAFF cannot create orders, update status or cancel', () => {
     for (const handler of writes) expect(canRun(handler, member, StoreRole.STAFF)).toBe(false);
   });
 
@@ -111,6 +112,9 @@ describe('StoreOrderController - HTTP validation boundary', () => {
     updateStatus: jest.fn().mockResolvedValue({ data: {} }),
     cancel: jest.fn().mockResolvedValue({ data: {} }),
   };
+  const checkout = {
+    createManualOrder: jest.fn().mockResolvedValue({ id: 'new-order', created: true }),
+  };
   const allow: CanActivate = {
     canActivate: (ctx) => {
       const req = ctx.switchToHttp().getRequest();
@@ -123,7 +127,10 @@ describe('StoreOrderController - HTTP validation boundary', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [StoreOrderController],
-      providers: [{ provide: StoreOrderService, useValue: service }],
+      providers: [
+        { provide: StoreOrderService, useValue: service },
+        { provide: CheckoutService, useValue: checkout },
+      ],
     })
       .overrideGuard(JwtGuard).useValue(allow)
       .overrideGuard(StoreContextGuard).useValue(allow)
@@ -207,5 +214,96 @@ describe('StoreOrderController - HTTP validation boundary', () => {
     await http().post('/stores/s/orders/o1/cancel').send({ reason: 'x'.repeat(501) }).expect(400);
     await http().post('/stores/s/orders/o1/cancel').send({ reason: 5 }).expect(400);
     await http().post('/stores/s/orders/o1/cancel').send({ storeId: 'b' }).expect(400);
+  });
+
+  describe('manual order (WhatsApp / phone / in-store)', () => {
+    const variant = '550e8400-e29b-41d4-a716-446655440000';
+    const valid = () => ({
+      source: 'WHATSAPP',
+      orderKey: 'order-key-12345',
+      firstName: '  Ayesha ',
+      phone: '0300 1234567',
+      shippingAddress: { addressLine1: '12 Mall Road', city: 'Lahore', country: 'pk' },
+      items: [{ productVariantId: variant, quantity: 2 }],
+    });
+
+    it('creates with 201, scoped to the route store and the signed-in user, and returns the order detail', async () => {
+      const res = await http().post('/stores/other/orders').send(valid()).expect(201);
+      expect(checkout.createManualOrder).toHaveBeenCalledWith(
+        'store-a',
+        expect.objectContaining({ source: 'WHATSAPP', firstName: 'Ayesha', shippingAddress: expect.objectContaining({ country: 'PK' }) }),
+        'user-1',
+      );
+      expect(service.findOne).toHaveBeenCalledWith('store-a', 'new-order');
+      expect(res.body.message).toBe('Order created successfully');
+    });
+
+    it('a replayed orderKey returns 200 with the original order', async () => {
+      checkout.createManualOrder.mockResolvedValueOnce({ id: 'new-order', created: false });
+      const res = await http().post('/stores/s/orders').send(valid()).expect(200);
+      expect(res.body.message).toBe('Order already created');
+    });
+
+    it('only staff channels: WEBSITE and unknown sources are rejected', async () => {
+      for (const source of ['WEBSITE', 'whatsapp', 'EMAIL', '', undefined]) {
+        await http().post('/stores/s/orders').send({ ...valid(), source }).expect(400);
+      }
+      for (const source of ['WHATSAPP', 'PHONE', 'IN_STORE']) {
+        await http().post('/stores/s/orders').send({ ...valid(), source }).expect(201);
+      }
+    });
+
+    it('items: at least one, valid UUIDs, whole quantities 1-999', async () => {
+      for (const items of [
+        [], undefined, [{ productVariantId: 'nope', quantity: 1 }],
+        [{ productVariantId: variant, quantity: 0 }], [{ productVariantId: variant, quantity: 1.5 }],
+        [{ productVariantId: variant, quantity: 1000 }], [{ productVariantId: variant }],
+      ]) {
+        await http().post('/stores/s/orders').send({ ...valid(), items }).expect(400);
+      }
+    });
+
+    it('the client cannot set prices, totals, status, store or payment state', async () => {
+      for (const extra of [
+        { totalAmount: 1 }, { storeId: 'b' }, { status: 'DELIVERED' }, { paymentStatus: 'PAID' },
+        { currency: 'USD' }, { orderNumber: 'X' }, { createdById: 'someone' },
+      ]) {
+        await http().post('/stores/s/orders').send({ ...valid(), ...extra }).expect(400);
+      }
+      await http()
+        .post('/stores/s/orders')
+        .send({ ...valid(), items: [{ productVariantId: variant, quantity: 1, price: 1 }] })
+        .expect(400);
+      expect(checkout.createManualOrder).not.toHaveBeenCalled();
+    });
+
+    it('requires customer name, phone, address and an orderKey; note is bounded', async () => {
+      const { firstName, ...noName } = valid();
+      const { phone, ...noPhone } = valid();
+      const { orderKey, ...noKey } = valid();
+      void firstName; void phone; void orderKey;
+      for (const body of [noName, noPhone, noKey, { ...valid(), shippingAddress: undefined }, { ...valid(), note: 'x'.repeat(1001) }]) {
+        await http().post('/stores/s/orders').send(body).expect(400);
+      }
+    });
+
+    it('an optional advance needs method, a transaction ID and a positive amount', async () => {
+      const ok = { method: 'JAZZCASH', reference: 'abc123456', amount: 2000 };
+      await http().post('/stores/s/orders').send({ ...valid(), advancePayment: ok }).expect(201);
+      expect(checkout.createManualOrder).toHaveBeenLastCalledWith(
+        'store-a',
+        expect.objectContaining({ advancePayment: { method: 'JAZZCASH', reference: 'ABC123456', amount: 2000 } }),
+        'user-1',
+      );
+      for (const bad of [{ ...ok, amount: 0 }, { ...ok, amount: -5 }, { ...ok, reference: 'x' }, { ...ok, method: 'CASH' }, { ...ok, status: 'VERIFIED' }]) {
+        await http().post('/stores/s/orders').send({ ...valid(), advancePayment: bad }).expect(400);
+      }
+    });
+  });
+
+  it('source is an accepted list filter', async () => {
+    await http().get('/stores/s/orders?source=WHATSAPP').expect(200);
+    expect(service.findAll).toHaveBeenCalledWith('store-a', expect.objectContaining({ source: 'WHATSAPP' }));
+    await http().get('/stores/s/orders?source=whatsapp').expect(400);
   });
 });

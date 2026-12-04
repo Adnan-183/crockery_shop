@@ -7,8 +7,10 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { StoreRole } from '@prisma/client';
 import type { Store } from '@prisma/client';
@@ -21,17 +23,46 @@ import {
 } from '../../core/guards';
 import {
   CancelOrderDto,
+  CreateManualOrderDto,
   GetStoreOrdersQueryDto,
   ReviewAdvancePaymentDto,
   UpdateOrderStatusDto,
 } from './dto';
+import { CheckoutService } from './checkout.service';
 import { StoreOrderService } from './store-order.service';
 
 @ApiTags('store-orders')
 @UseGuards(JwtGuard, StoreContextGuard, StoreMemberGuard)
 @Controller('stores/:storeId/orders')
 export class StoreOrderController {
-  constructor(private readonly storeOrderService: StoreOrderService) {}
+  constructor(
+    private readonly storeOrderService: StoreOrderService,
+    private readonly checkoutService: CheckoutService,
+  ) {}
+
+  /**
+   * Staff enter an order the customer placed outside the website (WhatsApp,
+   * phone, in-store). Priced and stock-checked exactly like checkout. A retry
+   * with the same orderKey returns the original order (200) instead of a
+   * second one (201).
+   */
+  @UseGuards(StoreRoleGuard)
+  @StoreRoles(StoreRole.OWNER, StoreRole.ADMIN)
+  @Post()
+  async create(
+    @GetStore() store: Store,
+    @Body() dto: CreateManualOrderDto,
+    @GetUser('id') userId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { id, created } = await this.checkoutService.createManualOrder(store.id, dto, userId);
+    res.status(created ? 201 : 200);
+    const { data } = await this.storeOrderService.findOne(store.id, id);
+    return {
+      message: created ? 'Order created successfully' : 'Order already created',
+      data,
+    };
+  }
 
   @Get()
   @HttpCode(200)

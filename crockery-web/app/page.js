@@ -371,7 +371,7 @@ export default function Home() {
         </div>
       </footer>
 
-      {selected && <ProductModal product={selected} onClose={() => setSelected(null)} onAdd={handleAddToCart} />}
+      {selected && <ProductModal product={selected} onClose={() => setSelected(null)} onAdd={handleAddToCart} whatsapp={whatsappDigits} storeName={storeName} />}
 
       {cartOpen && (
         <CartDrawer

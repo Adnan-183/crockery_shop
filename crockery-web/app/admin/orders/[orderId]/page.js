@@ -1,149 +1,202 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import AdminShell, { AdminError, AdminField } from "../../../../components/AdminShell";
+import AdminShell, {
+  AdminError, AdminField, Badge, Card, Modal, OrderStatusBadge, PageHeader, PaymentBadge, Skeleton, SourceBadge, Thumb, titleCase, useToast,
+} from "../../../../components/AdminShell";
 import {
   getStoreOrder, updateOrderStatus, cancelOrder, reviewAdvancePayment,
 } from "../../../../lib/admin-api";
 import { formatRs } from "../../../../lib/products";
+import { orderStatusMessage, waLink } from "../../../../lib/whatsapp";
+
+const FLOW = ["PENDING", "CONFIRMED", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED"];
+const ACTION_LABEL = {
+  CONFIRMED: "Confirm order", PROCESSING: "Start processing", PACKED: "Mark as packed",
+  SHIPPED: "Mark as shipped", DELIVERED: "Mark as delivered", PAID: "Mark as paid",
+};
 
 function OrderDetail({ store }) {
   const params = useParams();
   const orderId = params?.orderId;
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [reviewNote, setReviewNote] = useState("");
+  const [toast, showToast] = useToast();
 
-  async function load() {
-    setLoading(true);
-    setError("");
-    try {
-      setOrder(await getStoreOrder(store.id, orderId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load the order.");
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    if (!orderId) return;
+    (async () => {
+      try {
+        setOrder(await getStoreOrder(store.id, orderId));
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("created")) {
+          showToast("Order created");
+          url.searchParams.delete("created");
+          window.history.replaceState(null, "", url);
+        }
+      }
+      catch (e) { setError(e instanceof Error ? e.message : "Could not load the order."); }
+      finally { setLoading(false); }
+    })();
+  }, [store.id, orderId]);
+
+  async function run(fn, done, fallback) {
+    setError(""); setBusy(true);
+    try { setOrder(await fn()); showToast(done); return true; }
+    catch (err) { setError(err instanceof Error ? err.message : fallback); return false; }
+    finally { setBusy(false); }
   }
 
-  useEffect(() => { if (orderId) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [store.id, orderId]);
-
-  async function changeStatus(status) {
-    setError(""); setNotice("");
-    try {
-      setOrder(await updateOrderStatus(store.id, orderId, status));
-      setNotice(`Status updated to ${status}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the status.");
-    }
-  }
-
-  async function doCancel() {
-    if (!window.confirm("Cancel this order? Stock will be restored where the backend recorded it.")) return;
-    setError(""); setNotice("");
-    try {
-      setOrder(await cancelOrder(store.id, orderId, cancelReason || undefined));
-      setNotice("Order cancelled.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not cancel the order.");
-    }
-  }
-
-  async function review(decision) {
-    setError(""); setNotice("");
-    try {
-      setOrder(await reviewAdvancePayment(store.id, orderId, decision, reviewNote || undefined));
-      setNotice(`Advance payment ${decision.toLowerCase()}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not review the advance payment.");
-    }
-  }
-
-  if (loading) return <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div>;
-  if (!order) return <div><AdminError error={error} /><p><a href="/admin/orders">← Back to orders</a></p></div>;
+  if (loading) return <div className="a-page"><Card><Skeleton lines={6} /></Card></div>;
+  if (!order) return <div className="a-page"><PageHeader title="Order" back="/admin/orders" /><AdminError error={error || "Order not found."} /></div>;
 
   const addr = order.shippingAddress || {};
+  const allowed = order.allowedTransitions || [];
+  const [next, ...others] = allowed;
+  const step = FLOW.indexOf(order.status);
+  const cancelled = order.status === "CANCELLED";
+  const ap = order.advancePayment;
+  const placed = order.createdAt ? new Date(order.createdAt).toLocaleString(undefined, { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
   return (
-    <div>
-      <p><a href="/admin/orders">← Back to orders</a></p>
-      <div className="admin-page-head">
-        <h1>{order.orderNumber || order.id}</h1>
-        <p className="muted">Status: <span className="admin-status">{order.status}</span> · Payment: {order.paymentMethod || "—"} · {order.paymentStatus || "—"} · Placed: {order.createdAt ? new Date(order.createdAt).toLocaleString() : "—"}</p>
-      </div>
+    <div className="a-page">
+      <PageHeader
+        title={order.orderNumber || order.id}
+        back="/admin/orders"
+        badges={<><PaymentBadge status={order.paymentStatus} /><OrderStatusBadge status={order.status} />{order.source && order.source !== "WEBSITE" && <SourceBadge source={order.source} />}</>}
+        subtitle={placed && `Placed ${placed}`}
+        actions={order.canCancel && <button className="abtn abtn-secondary" onClick={() => setShowCancel(true)}>Cancel order</button>}
+      />
       <AdminError error={error} />
-      {notice && <p className="admin-notice">{notice}</p>}
 
-      <div className="admin-card">
-      <h2>Customer &amp; delivery</h2>
-      <p>
-        {order.customer?.name}<br />
-        {order.customer?.phone}<br />
-        {order.customer?.email}<br />
-        {addr.addressLine1}{addr.addressLine2 ? `, ${addr.addressLine2}` : ""}<br />
-        {addr.city}{addr.stateProvince ? `, ${addr.stateProvince}` : ""}{addr.postalCode ? ` ${addr.postalCode}` : ""}{addr.country ? `, ${addr.country}` : ""}
-      </p>
-      </div>
-
-      <h2>Items</h2>
-      <div className="admin-table-wrap">
-      <table className="admin-table">
-        <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>Unit</th><th style={{ textAlign: "right" }}>Qty</th><th style={{ textAlign: "right" }}>Line total</th></tr></thead>
-        <tbody>
-          {(order.items || []).map((item) => (
-            <tr key={item.id}>
-              <td>{item.productName} — {item.variantName}<br /><span className="muted" style={{ fontSize: 13 }}>{item.sku}</span></td>
-              <td style={{ textAlign: "right" }}>{formatRs(Number(item.effectiveUnitPrice || item.baseUnitPrice || 0))}</td>
-              <td style={{ textAlign: "right" }}>{item.quantity}</td>
-              <td style={{ textAlign: "right" }}>{formatRs(Number(item.lineTotal || 0))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      {order.totals && (
-        <div className="totals" style={{ maxWidth: 360, marginLeft: "auto" }}>
-          <div><span>Subtotal</span><span>{formatRs(Number(order.totals.subtotal || 0))}</span></div>
-          <div><span>Discount</span><span>{formatRs(Number(order.totals.discountAmount || 0))}</span></div>
-          <div><span>Shipping (backend)</span><span>{formatRs(Number(order.totals.shippingAmount || 0))}</span></div>
-          <div className="grand"><span>Total</span><span>{formatRs(Number(order.totals.total || 0))}</span></div>
-        </div>
-      )}
-
-      {order.advancePayment && (
-        <div className="admin-card" style={{ marginTop: 20 }}>
-          <h2>Advance payment</h2>
-          <p>Status: {order.advancePayment.status} · Method: {order.advancePayment.method} · Amount: {formatRs(Number(order.advancePayment.amount || 0))} · Reference: {order.advancePayment.reference}</p>
-          {order.advancePayment.status === "SUBMITTED" && (
-            <>
-              <AdminField label="Review note"><input value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} /></AdminField>
-              <div className="admin-btn-row">
-                <button className="btn" onClick={() => review("VERIFIED")}>Verify advance</button>
-                <button className="btn secondary" onClick={() => review("REJECTED")}>Reject advance</button>
+      <div className="a-split">
+        <div>
+          <Card title={<span className="a-row"><OrderStatusBadge status={order.status} /> {(order.items || []).length} item{(order.items || []).length === 1 ? "" : "s"}</span>} flush>
+            <div className="a-table-wrap" style={{ marginTop: 10 }}>
+              <table className="a-table">
+                <tbody>
+                  {(order.items || []).map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <div className="a-cell-product">
+                          <Thumb src={item.imageUrl || item.image} alt={item.productName} />
+                          <div>
+                            <div className="strong">{item.productName}</div>
+                            <div className="a-small a-subdued-text">{item.variantName}{item.sku ? ` · SKU ${item.sku}` : ""}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="num a-subdued-text">{formatRs(Number(item.effectiveUnitPrice || item.baseUnitPrice || 0))} × {item.quantity}</td>
+                      <td className="num strong">{formatRs(Number(item.lineTotal || 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {order.totals && (
+              <div className="a-card-body" style={{ borderTop: "1px solid var(--a-border)" }}>
+                <div className="a-totals">
+                  <div><span>Subtotal</span><span>{formatRs(Number(order.totals.subtotal || 0))}</span></div>
+                  {Number(order.totals.discountAmount) > 0 && <div><span>Discount</span><span>−{formatRs(Number(order.totals.discountAmount))}</span></div>}
+                  <div><span>Shipping</span><span>{Number(order.totals.shippingAmount) > 0 ? formatRs(Number(order.totals.shippingAmount)) : "Free"}</span></div>
+                  <div className="grand"><span>Total</span><span>{formatRs(Number(order.totals.total || 0))}</span></div>
+                  {ap && <div className="a-subdued-text"><span>Advance ({titleCase(ap.status)})</span><span>{formatRs(Number(ap.amount || 0))}</span></div>}
+                </div>
               </div>
-            </>
-          )}
-        </div>
-      )}
+            )}
+          </Card>
 
-      <div className="admin-panel">
-      <h2>Change status</h2>
-      <p className="muted">Allowed next statuses (backend rules): {(order.allowedTransitions || []).join(", ") || "none — terminal status"}. Cancel is separate and restores stock where recorded.</p>
-      <div className="admin-btn-row">
-        {(order.allowedTransitions || []).map((s) => (
-          <button key={s} className="btn secondary" onClick={() => changeStatus(s)}>Mark {s}</button>
-        ))}
-      </div>
-      {order.canCancel && (
-        <div style={{ marginTop: 16 }}>
-          <AdminField label="Cancellation reason"><input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Optional" /></AdminField>
-          <button className="btn" onClick={doCancel}>Cancel order</button>
+          <Card title="Fulfillment">
+            {cancelled ? (
+              <p className="a-subdued-text" style={{ margin: 0 }}>This order was cancelled{order.cancellationReason ? `: “${order.cancellationReason}”` : "."} Stock was returned to inventory.</p>
+            ) : (
+              <>
+                <ol className="a-timeline" aria-label="Order progress">
+                  {FLOW.map((s, i) => (
+                    <li key={s} className={i < step ? "done" : i === step ? "current" : ""}>{titleCase(s)}</li>
+                  ))}
+                </ol>
+                {allowed.length > 0 ? (
+                  <div className="a-row" style={{ marginTop: 14 }}>
+                    <button className="abtn abtn-primary" disabled={busy} onClick={() => run(() => updateOrderStatus(store.id, orderId, next), `Order ${titleCase(next).toLowerCase()}`, "Could not update the status.")}>{ACTION_LABEL[next] || `Mark ${titleCase(next)}`}</button>
+                    {others.map((s) => (
+                      <button key={s} className="abtn abtn-secondary" disabled={busy} onClick={() => run(() => updateOrderStatus(store.id, orderId, s), `Order ${titleCase(s).toLowerCase()}`, "Could not update the status.")}>{ACTION_LABEL[s] || `Mark ${titleCase(s)}`}</button>
+                    ))}
+                  </div>
+                ) : <p className="a-subdued-text" style={{ margin: "12px 0 0" }}>This order is complete.</p>}
+              </>
+            )}
+          </Card>
         </div>
-      )}
-      {order.cancellationReason && <p className="muted">Cancellation reason: {order.cancellationReason}</p>}
+
+        <div>
+          <Card title="Customer">
+            <dl className="a-dl">
+              <div><dt>Name</dt><dd className="strong">{order.customer?.name || "—"}</dd></div>
+              <div><dt>Contact</dt><dd>
+                {order.customer?.phone ? <a href={`tel:${order.customer.phone}`}>{order.customer.phone}</a> : "No phone"}
+                {order.customer?.email && <><br /><a href={`mailto:${order.customer.email}`}>{order.customer.email}</a></>}
+              </dd></div>
+              <div><dt>Shipping address</dt><dd>
+                {addr.addressLine1 || "—"}{addr.addressLine2 ? <><br />{addr.addressLine2}</> : null}
+                {(addr.city || addr.postalCode) && <><br />{[addr.city, addr.stateProvince].filter(Boolean).join(", ")} {addr.postalCode || ""}</>}
+                {addr.country && <><br />{addr.country}</>}
+              </dd></div>
+            </dl>
+            {order.customer?.phone && (
+              <a className="abtn abtn-secondary abtn-block" style={{ marginTop: 12 }} href={waLink(order.customer.phone, orderStatusMessage(order, store.name))} target="_blank" rel="noreferrer">Message on WhatsApp</a>
+            )}
+            {order.source && order.source !== "WEBSITE" && <p className="a-small a-subdued-text" style={{ margin: "10px 0 0" }}>Order taken via {titleCase(order.source)}</p>}
+            {order.note && <p className="a-small" style={{ margin: "8px 0 0" }}><b>Note:</b> {order.note}</p>}
+          </Card>
+
+          <Card title="Payment">
+            <dl className="a-dl">
+              <div><dt>Method</dt><dd>{order.paymentMethod === "COD" ? "Cash on delivery" : order.paymentMethod || "—"}</dd></div>
+              <div><dt>Status</dt><dd><PaymentBadge status={order.paymentStatus} /></dd></div>
+            </dl>
+            {ap && (
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--a-border)" }}>
+                <div className="a-row" style={{ justifyContent: "space-between", marginBottom: 8 }}><b>Advance payment</b><Badge tone={ap.status === "VERIFIED" ? "success" : ap.status === "REJECTED" ? "critical" : "attention"}>{titleCase(ap.status)}</Badge></div>
+                <dl className="a-dl">
+                  <div><dt>Amount</dt><dd>{formatRs(Number(ap.amount || 0))} via {titleCase(ap.method)}</dd></div>
+                  <div><dt>Reference</dt><dd><code>{ap.reference}</code></dd></div>
+                </dl>
+                {ap.status === "SUBMITTED" && (
+                  <div className="a-stack" style={{ marginTop: 12 }}>
+                    <AdminField label="Note (optional)"><input value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} /></AdminField>
+                    <div className="a-row">
+                      <button className="abtn abtn-primary" disabled={busy} onClick={() => run(() => reviewAdvancePayment(store.id, orderId, "VERIFIED", reviewNote || undefined), "Advance payment verified", "Could not review the payment.")}>Verify</button>
+                      <button className="abtn abtn-secondary" disabled={busy} onClick={() => run(() => reviewAdvancePayment(store.id, orderId, "REJECTED", reviewNote || undefined), "Advance payment rejected", "Could not review the payment.")}>Reject</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
+
+      {showCancel && (
+        <Modal
+          title="Cancel order?"
+          onClose={() => setShowCancel(false)}
+          onSubmit={async (e) => { e.preventDefault(); if (await run(() => cancelOrder(store.id, orderId, cancelReason || undefined), "Order cancelled", "Could not cancel the order.")) setShowCancel(false); }}
+          footer={<>
+            <button type="button" className="abtn abtn-secondary" onClick={() => setShowCancel(false)}>Keep order</button>
+            <button className="abtn abtn-critical" disabled={busy}>Cancel order</button>
+          </>}
+        >
+          <p style={{ margin: 0 }}>Items in <b>{order.orderNumber}</b> will be returned to inventory. This can&apos;t be undone.</p>
+          <AdminField label="Reason (optional)"><input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="e.g. Customer requested cancellation" /></AdminField>
+        </Modal>
+      )}
+      {toast}
     </div>
   );
 }

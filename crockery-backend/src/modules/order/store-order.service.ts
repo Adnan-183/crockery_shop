@@ -26,6 +26,8 @@ const ORDER_SUMMARY_SELECT = {
   id: true,
   orderNumber: true,
   orderStatus: true,
+  source: true,
+  note: true,
   paymentMethod: true,
   paymentStatus: true,
   customerFirstName: true,
@@ -331,6 +333,7 @@ export class StoreOrderService {
     // storeId is always the first, non-optional condition.
     const where: Prisma.OrderWhereInput = { storeId };
     if (query.status) where.orderStatus = query.status;
+    if (query.source) where.source = query.source;
     if (query.paymentMethod) where.paymentMethod = query.paymentMethod;
     if (query.paymentStatus) where.paymentStatus = query.paymentStatus;
     if (query.advancePaymentStatus) where.advancePaymentStatus = query.advancePaymentStatus;
@@ -425,6 +428,8 @@ export class StoreOrderService {
       id: order.id,
       orderNumber: order.orderNumber,
       status: order.orderStatus,
+      source: order.source,
+      note: order.note,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
       customer: {

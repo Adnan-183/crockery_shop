@@ -28,6 +28,15 @@ enum PaymentMethod {
   COD
 }
 
+/// Where an order came from. Website orders go through storefront checkout;
+/// the others are entered by store staff in the admin (manual orders).
+enum OrderSource {
+  WEBSITE
+  WHATSAPP
+  PHONE
+  IN_STORE
+}
+
 /// How a customer sent a manual advance (deposit) payment.
 enum AdvancePaymentMethod {
   BANK_TRANSFER
@@ -380,6 +389,11 @@ model Order {
   discountAmount            Decimal?              @db.Decimal(18, 2)
   shippingAmount            Decimal?              @db.Decimal(18, 2)
   orderStatus               OrderStatus           @default(PENDING)
+  source                    OrderSource           @default(WEBSITE)
+  /// Internal note from staff (never shown to the customer), e.g. "deliver after 5pm".
+  note                      String?
+  /// Staff member who entered a manual order.
+  createdById               String?
   cancellationReason        String?
   cancelledAt               DateTime?
   totalAmount               Decimal
@@ -408,6 +422,7 @@ model Order {
   @@index([userId])
   @@index([storeId])
   @@index([storeId, createdAt])
+  @@index([storeId, source])
   @@index([customerId])
   @@map("order")
 }

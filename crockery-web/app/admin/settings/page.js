@@ -1,28 +1,37 @@
 "use client";
 import { useEffect, useState } from "react";
-import AdminShell, { AdminError, AdminField } from "../../../components/AdminShell";
+import AdminShell, {
+  AdminError, AdminField, Badge, Card, Icon, PageHeader, Skeleton, titleCase, useToast,
+} from "../../../components/AdminShell";
 import { getStoreSettings, updateStoreSettings } from "../../../lib/admin-api";
 
-// Settings contract is deliberately small (STORE_SETTINGS_SELECT): only
-// currency, timezone, preorderShipsFrom and advance-payment fields are
-// readable/writable here. Contact email/phone, WhatsApp, address and
-// branding fields exist on StoreSettings but are NOT exposed by this
-// endpoint — they are shown as read-only context only if the storefront
-// API returns them, and are never sent in the PATCH body.
-function Settings({ store }) {
+// This endpoint exposes only currency, timezone, pre-order and
+// advance-payment fields; contact/branding fields aren't editable here.
+const METHODS = [["BANK_TRANSFER", "Bank transfer"], ["JAZZCASH", "JazzCash"], ["EASYPAISA", "Easypaisa"]];
+const TIMEZONES = ["Asia/Karachi", "Asia/Dubai", "Asia/Riyadh", "Europe/London", "America/New_York", "UTC"];
+const NEW_ACCOUNT = { method: "BANK_TRANSFER", accountTitle: "", accountNumber: "", bankName: "" };
+
+function Section({ title, description, children }) {
+  return (
+    <div className="a-annotated">
+      <div><h2>{title}</h2><p>{description}</p></div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function Settings({ me, store }) {
   const [settings, setSettings] = useState(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({
-    currency: "PKR", timezone: "Asia/Karachi", preorderShipsFrom: "",
-    advancePaymentPercent: "", advancePaymentAccounts: [],
-  });
-  const [account, setAccount] = useState({ method: "BANK_TRANSFER", accountTitle: "", accountNumber: "", bankName: "" });
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ currency: "PKR", timezone: "Asia/Karachi", preorderShipsFrom: "", advancePaymentPercent: "", advancePaymentAccounts: [] });
+  const [account, setAccount] = useState(NEW_ACCOUNT);
+  const [showAccount, setShowAccount] = useState(false);
+  const [toast, showToast] = useToast();
 
   async function load() {
-    setLoading(true);
-    setError("");
     try {
       const s = await getStoreSettings(store.id);
       setSettings(s);
@@ -33,6 +42,7 @@ function Settings({ store }) {
         advancePaymentPercent: s.advancePaymentPercent ?? "",
         advancePaymentAccounts: Array.isArray(s.advancePaymentAccounts) ? s.advancePaymentAccounts : [],
       });
+      setDirty(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load settings.");
     } finally {
@@ -42,78 +52,129 @@ function Settings({ store }) {
 
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [store.id]);
 
+  const update = (patch) => { setForm((f) => ({ ...f, ...patch })); setDirty(true); };
+
   async function save(e) {
     e.preventDefault();
-    setError(""); setNotice("");
+    setError("");
     const payload = {
-      currency: form.currency,
+      currency: form.currency.toUpperCase(),
       timezone: form.timezone,
       preorderShipsFrom: form.preorderShipsFrom ? new Date(form.preorderShipsFrom).toISOString() : null,
       advancePaymentPercent: form.advancePaymentPercent === "" ? null : Number(form.advancePaymentPercent),
       advancePaymentAccounts: form.advancePaymentAccounts.length ? form.advancePaymentAccounts : null,
     };
     if (payload.advancePaymentPercent !== null && !payload.advancePaymentAccounts) {
-      setError("An advance percent needs at least one payment account.");
+      setError("Add at least one payment account to require an advance payment.");
       return;
     }
+    setSaving(true);
     try {
       await updateStoreSettings(store.id, payload);
-      setNotice("Settings updated. Changing currency does not convert existing prices.");
+      showToast("Settings saved");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update settings.");
+      setError(err instanceof Error ? err.message : "Could not save settings.");
+    } finally {
+      setSaving(false);
     }
   }
 
-  if (loading) return <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div>;
-  if (!settings) return <AdminError error={error} />;
+  function addAccount() {
+    if (!account.accountTitle || !account.accountNumber) { setError("Account title and number are required."); return; }
+    setError("");
+    update({ advancePaymentAccounts: [...form.advancePaymentAccounts, { method: account.method, accountTitle: account.accountTitle, accountNumber: account.accountNumber, ...(account.bankName ? { bankName: account.bankName } : {}) }] });
+    setAccount(NEW_ACCOUNT);
+    setShowAccount(false);
+  }
+
+  if (loading) return <div className="a-page narrow"><Card><Skeleton lines={6} /></Card></div>;
+  if (!settings) return <div className="a-page narrow"><PageHeader title="Settings" /><AdminError error={error} /></div>;
 
   return (
-    <div>
-      <div className="admin-page-head">
-        <h1>Store settings — {store.name}</h1>
-        <p className="muted">Only currency, timezone, pre-booking and advance-payment settings are editable here. Contact/WhatsApp/branding are not part of this endpoint — change them in the seed data or via the store settings the backend exposes elsewhere, not here.</p>
-      </div>
+    <div className="a-page narrow">
+      <PageHeader
+        title="Settings"
+        actions={<button className="abtn abtn-primary" form="settings-form" disabled={!dirty || saving}>{saving ? "Saving…" : "Save"}</button>}
+      />
       <AdminError error={error} />
-      {notice && <p className="admin-notice">{notice}</p>}
-      <form onSubmit={save} className="admin-card">
-        <AdminField label="Currency (3-letter code) *"><input value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} required hint="Changing this does NOT convert existing prices." /></AdminField>
-        <AdminField label="Timezone (IANA) *"><input value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} required placeholder="Asia/Karachi" /></AdminField>
-        <AdminField label="Pre-order ships from (leave blank to stop pre-booking)"><input type="datetime-local" value={form.preorderShipsFrom} onChange={(e) => setForm({ ...form, preorderShipsFrom: e.target.value })} /></AdminField>
-        <AdminField label="Advance payment percent (1–100, leave blank for none)"><input type="number" min="1" max="100" step="1" value={form.advancePaymentPercent} onChange={(e) => setForm({ ...form, advancePaymentPercent: e.target.value })} hint="When set, checkout requires advancePayment {method, reference}." /></AdminField>
 
-        <h2>Advance payment accounts</h2>
-        {form.advancePaymentAccounts.length === 0 ? <p className="admin-empty">No accounts. Add one below if you set an advance percent.</p> : (
-          <ul className="admin-list">
-            {form.advancePaymentAccounts.map((a, i) => (
-              <li key={`${a.accountNumber}-${i}`}>{a.method}: {a.accountTitle} — {a.accountNumber}{a.bankName ? ` (${a.bankName})` : ""}
-                {" "}<button type="button" className="btn ghost" onClick={() => setForm({ ...form, advancePaymentAccounts: form.advancePaymentAccounts.filter((_, j) => j !== i) })}>Remove</button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="admin-form-grid">
-          <AdminField label="Method">
-            <select value={account.method} onChange={(e) => setAccount({ ...account, method: e.target.value })}>
-              <option>BANK_TRANSFER</option><option>JAZZCASH</option><option>EASYPAISA</option>
-            </select>
-          </AdminField>
-          <AdminField label="Account title"><input value={account.accountTitle} onChange={(e) => setAccount({ ...account, accountTitle: e.target.value })} /></AdminField>
-          <AdminField label="Account number / IBAN / wallet"><input value={account.accountNumber} onChange={(e) => setAccount({ ...account, accountNumber: e.target.value })} /></AdminField>
-          <AdminField label="Bank name"><input value={account.bankName} onChange={(e) => setAccount({ ...account, bankName: e.target.value })} /></AdminField>
-        </div>
-        <button type="button" className="btn secondary" onClick={() => {
-          if (!account.accountTitle || !account.accountNumber) { setError("Account title and number are required."); return; }
-          setError("");
-          setForm({ ...form, advancePaymentAccounts: [...form.advancePaymentAccounts, { method: account.method, accountTitle: account.accountTitle, accountNumber: account.accountNumber, ...(account.bankName ? { bankName: account.bankName } : {}) }] });
-          setAccount({ method: "BANK_TRANSFER", accountTitle: "", accountNumber: "", bankName: "" });
-        }}>Add account</button>
-        <div className="admin-btn-row"><button className="btn">Save settings</button></div>
+      <form id="settings-form" onSubmit={save}>
+        <Section title="Store details" description="Your store's name and web address.">
+          <Card>
+            <dl className="a-dl">
+              <div><dt>Store name</dt><dd className="strong">{store.name}</dd></div>
+              <div><dt>Store handle</dt><dd><code>{store.slug}</code></dd></div>
+              <div><dt>Your role</dt><dd>{titleCase(store.role)} · {me.user?.email}</dd></div>
+            </dl>
+          </Card>
+        </Section>
+
+        <Section title="Store defaults" description="Currency used for prices and the timezone used for order dates and reports.">
+          <Card>
+            <div className="a-grid-2">
+              <AdminField label="Currency" hint="Changing this doesn't convert existing prices"><input value={form.currency} onChange={(e) => update({ currency: e.target.value.toUpperCase() })} required maxLength={3} pattern="[A-Za-z]{3}" /></AdminField>
+              <AdminField label="Timezone">
+                <select value={form.timezone} onChange={(e) => update({ timezone: e.target.value })} required>
+                  {[...new Set([form.timezone, ...TIMEZONES])].map((t) => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
+                </select>
+              </AdminField>
+            </div>
+          </Card>
+        </Section>
+
+        <Section title="Pre-orders" description="Let customers book now for stock that ships later. Leave empty to sell from stock only.">
+          <Card>
+            <AdminField label="Pre-orders ship from" hint={form.preorderShipsFrom ? "Pre-booking is on" : "Pre-booking is off"}>
+              <input type="datetime-local" value={form.preorderShipsFrom} onChange={(e) => update({ preorderShipsFrom: e.target.value })} />
+            </AdminField>
+            {form.preorderShipsFrom && <button type="button" className="abtn abtn-plain" style={{ marginTop: 6 }} onClick={() => update({ preorderShipsFrom: "" })}>Turn off pre-orders</button>}
+          </Card>
+        </Section>
+
+        <Section title="Advance payment" description="Ask customers to pay part of the order up front (by bank transfer or mobile wallet) before you ship. The rest is paid on delivery.">
+          <Card>
+            <AdminField label="Advance required" hint="Leave empty for full cash on delivery">
+              <input type="number" min="1" max="100" step="1" value={form.advancePaymentPercent} onChange={(e) => update({ advancePaymentPercent: e.target.value })} placeholder="e.g. 20" style={{ maxWidth: 140 }} />
+            </AdminField>
+          </Card>
+          <Card title="Payment accounts" actions={!showAccount && <button type="button" className="abtn abtn-plain" onClick={() => setShowAccount(true)}><Icon name="plus" size={14} />Add account</button>} flush>
+            <div style={{ marginTop: 10 }}>
+              {form.advancePaymentAccounts.length === 0 && !showAccount && <div className="a-card-body a-subdued-text">No accounts yet. Customers will see these details at checkout.</div>}
+              {form.advancePaymentAccounts.map((a, i) => (
+                <div key={`${a.accountNumber}-${i}`} className="a-variant-row" style={{ gridTemplateColumns: "minmax(0,1fr) auto", borderTop: "1px solid var(--a-border)" }}>
+                  <div>
+                    <div className="name">{a.accountTitle} <Badge tone="neutral" plain>{METHODS.find(([m]) => m === a.method)?.[1] || a.method}</Badge></div>
+                    <div className="meta">{a.accountNumber}{a.bankName ? ` · ${a.bankName}` : ""}</div>
+                  </div>
+                  <button type="button" className="abtn abtn-critical-plain" onClick={() => update({ advancePaymentAccounts: form.advancePaymentAccounts.filter((_, j) => j !== i) })} aria-label={`Remove ${a.accountTitle}`}><Icon name="trash" size={16} /></button>
+                </div>
+              ))}
+              {showAccount && (
+                <div className="a-variant-edit a-stack" style={{ paddingTop: 14 }}>
+                  <div className="a-grid-2">
+                    <AdminField label="Method">
+                      <select value={account.method} onChange={(e) => setAccount({ ...account, method: e.target.value })}>
+                        {METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </AdminField>
+                    <AdminField label="Bank name"><input value={account.bankName} onChange={(e) => setAccount({ ...account, bankName: e.target.value })} placeholder={account.method === "BANK_TRANSFER" ? "e.g. Meezan Bank" : "Optional"} /></AdminField>
+                    <AdminField label="Account title"><input value={account.accountTitle} onChange={(e) => setAccount({ ...account, accountTitle: e.target.value })} /></AdminField>
+                    <AdminField label="Account number / IBAN / wallet"><input value={account.accountNumber} onChange={(e) => setAccount({ ...account, accountNumber: e.target.value })} /></AdminField>
+                  </div>
+                  <div className="a-row"><button type="button" className="abtn abtn-primary" onClick={addAccount}>Add account</button><button type="button" className="abtn abtn-secondary" onClick={() => { setShowAccount(false); setAccount(NEW_ACCOUNT); }}>Cancel</button></div>
+                </div>
+              )}
+            </div>
+          </Card>
+          {dirty && <p className="a-small a-subdued-text" style={{ margin: "-6px 0 0" }}>Unsaved changes — click Save at the top.</p>}
+        </Section>
       </form>
+      {toast}
     </div>
   );
 }
 
 export default function AdminSettings() {
-  return <AdminShell>{({ store }) => <Settings store={store} />}</AdminShell>;
+  return <AdminShell>{({ me, store }) => <Settings me={me} store={store} />}</AdminShell>;
 }

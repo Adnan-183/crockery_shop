@@ -446,6 +446,9 @@ describePostgres('Phase 11 store order management - real PostgreSQL', () => {
           id: order1.id,
           orderNumber: order1.orderNumber,
           status: 'PENDING',
+          // Placed through storefront checkout; no staff note.
+          source: 'WEBSITE',
+          note: null,
           paymentMethod: 'COD',
           paymentStatus: 'UNPAID',
           customer: { name: 'Ayesha Khan', firstName: 'Ayesha', lastName: 'Khan', phone: '+923001112233', email: 'ayesha@example.test' },
@@ -748,6 +751,146 @@ describePostgres('Phase 11 store order management - real PostgreSQL', () => {
       const paid = legacyBaseline.find((o) => o.orderStatus === 'PAID')!;
       const paidRes = await http().post(`/stores/${LEGACY_STORE_ID}/orders/${paid.id}/cancel`).set(as('superAdmin')).send({}).expect(409);
       expect(paidRes.body.message).toMatch(/requires a refund/);
+    });
+  });
+
+  describe('manual orders entered by staff (WhatsApp / phone / in-store)', () => {
+    let keyCounter = 0;
+    const body = (items: Array<[any, number]>, extra: Record<string, unknown> = {}) => ({
+      source: 'WHATSAPP',
+      orderKey: `manual-${suffix}-${++keyCounter}`,
+      firstName: 'Sana',
+      lastName: 'Malik',
+      phone: '0345 9990011',
+      shippingAddress: { addressLine1: 'Flat 3, Gulberg III', city: 'Lahore', country: 'PK' },
+      note: 'Deliver after 5pm',
+      items: items.map(([v, quantity]) => ({ productVariantId: v.id, quantity })),
+      ...extra,
+    });
+    const create = (user: string, payload: any) =>
+      http().post(`/stores/${storeA.id}/orders`).set(as(user)).send(payload);
+
+    let manual: any;
+    // Own variants: earlier tests reprice and soft-delete the shared ones.
+    let plate: any;
+    let bowl: any;
+    let cup: any;
+    beforeAll(async () => {
+      plate = await variant(storeA, categoryA, 'Plate', 20, '100.00');
+      bowl = await variant(storeA, categoryA, 'Bowl', 20, '40.00');
+      cup = await variant(storeA, categoryA, 'Cup', 20, '15.00');
+    });
+
+    it('OWNER records a WhatsApp order: server prices, stock taken in the ledger, PENDING COD', async () => {
+      const before = { plate: await qty(plate), bowl: await qty(bowl) };
+      const res = await create('ownerA', body([[plate, 2], [bowl, 1]])).expect(201);
+      manual = res.body.data;
+      expect(manual).toMatchObject({
+        source: 'WHATSAPP',
+        note: 'Deliver after 5pm',
+        status: 'PENDING',
+        paymentMethod: 'COD',
+        paymentStatus: 'UNPAID',
+        currency: 'PKR',
+        isLegacy: false,
+        customer: { name: 'Sana Malik', phone: '+923459990011' },
+        // plate 100 - 10% = 90 x2, bowl 40 - 10% = 36 x1
+        totals: { subtotal: '240.00', discountAmount: '24.00', total: '216.00' },
+      });
+      expect(manual.items.map((i: any) => [i.sku, i.quantity, i.effectiveUnitPrice])).toEqual([
+        [plate.sku, 2, '90.00'],
+        [bowl.sku, 1, '36.00'],
+      ]);
+      expect({ plate: await qty(plate), bowl: await qty(bowl) }).toEqual({ plate: before.plate - 2, bowl: before.bowl - 1 });
+      const movements = await prisma.inventoryMovement.findMany({
+        where: { referenceType: 'ORDER_ITEM', referenceId: { in: manual.items.map((i: any) => i.id) } },
+      });
+      expect(movements).toHaveLength(2);
+      for (const m of movements) {
+        expect(m).toMatchObject({ type: 'SALE', reason: 'WhatsApp order entered by staff', createdById: users.ownerA });
+      }
+      const row = await prisma.order.findUniqueOrThrow({ where: { id: manual.id } });
+      expect(row.createdById).toBe(users.ownerA);
+      expect(row.guestCartTokenHash).toBeNull();
+    });
+
+    it('a retried submit (same orderKey) returns the same order and takes no more stock; changed details are a conflict', async () => {
+      const payload = body([[cup, 1]]);
+      const first = await create('adminA', payload).expect(201);
+      const after = await qty(cup);
+      const again = await create('adminA', payload).expect(200);
+      expect(again.body.data.id).toBe(first.body.data.id);
+      expect(await qty(cup)).toBe(after);
+      await create('adminA', { ...payload, items: [{ productVariantId: cup.id, quantity: 2 }] }).expect(409);
+      expect(await qty(cup)).toBe(after);
+    });
+
+    it('two simultaneous submits with one orderKey create exactly one order', async () => {
+      const payload = body([[bowl, 1]]);
+      const before = await qty(bowl);
+      const results = await Promise.all([create('ownerA', payload), create('ownerA', payload)]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+      expect(new Set(results.map((r) => r.body.data.id)).size).toBe(1);
+      expect(await qty(bowl)).toBe(before - 1);
+    });
+
+    it('STAFF cannot create orders, and nothing is written', async () => {
+      const before = await counts();
+      await create('staffA', body([[cup, 1]])).expect(403);
+      expect(await counts()).toEqual(before);
+    });
+
+    it('refuses more than the available stock and changes nothing', async () => {
+      const before = await counts();
+      const res = await create('ownerA', body([[cup, (await qty(cup)) + 1]])).expect(400);
+      expect(res.body.message).toMatch(/Insufficient stock/);
+      expect(await counts()).toEqual(before);
+    });
+
+    it("another store's variant, a deleted product or a repeated line is refused", async () => {
+      const before = await counts();
+      const foreignRes = await create('ownerA', body([[foreign, 1]])).expect(400);
+      expect(foreignRes.body.message).toMatch(/unavailable product/);
+      await create('ownerA', body([[cup, 1], [cup, 1]])).expect(400);
+      await prisma.product.update({ where: { id: bowl.productId }, data: { isDeleted: true } });
+      try {
+        await create('ownerA', body([[bowl, 1]])).expect(400);
+      } finally {
+        await prisma.product.update({ where: { id: bowl.productId }, data: { isDeleted: false } });
+      }
+      expect(await counts()).toEqual(before);
+    });
+
+    it('an advance staff already received is stored as verified; more than the total or a reused transaction ID is refused', async () => {
+      const ok = await create('ownerA', body([[plate, 1]], {
+        source: 'PHONE',
+        advancePayment: { method: 'JAZZCASH', reference: `jc-${suffix}`.slice(0, 40), amount: 50 },
+      })).expect(201);
+      expect(ok.body.data).toMatchObject({
+        source: 'PHONE',
+        advancePayment: { status: 'VERIFIED', method: 'JAZZCASH', amount: '50.00' },
+      });
+      const before = await counts();
+      await create('ownerA', body([[plate, 1]], { advancePayment: { method: 'JAZZCASH', reference: `big-${suffix}`.slice(0, 40), amount: 91 } })).expect(400);
+      await create('ownerA', body([[plate, 1]], { advancePayment: { method: 'EASYPAISA', reference: `jc-${suffix}`.slice(0, 40), amount: 10 } })).expect(409);
+      expect(await counts()).toEqual(before);
+    });
+
+    it('the list can be filtered by source; checkout orders are WEBSITE', async () => {
+      const whatsapp = await http().get(`/stores/${storeA.id}/orders?source=WHATSAPP&limit=100`).set(as('staffA')).expect(200);
+      expect(whatsapp.body.data.length).toBeGreaterThan(0);
+      expect(whatsapp.body.data.every((o: any) => o.source === 'WHATSAPP')).toBe(true);
+      expect(whatsapp.body.data.map((o: any) => o.id)).toContain(manual.id);
+      const website = await http().get(`/stores/${storeA.id}/orders?source=WEBSITE&limit=100`).set(as('staffA')).expect(200);
+      expect(website.body.data.map((o: any) => o.id)).toContain(order2.id);
+      expect(website.body.data.map((o: any) => o.id)).not.toContain(manual.id);
+    });
+
+    it('a manual order follows the normal lifecycle and cancelling it restores its stock', async () => {
+      const before = { plate: await qty(plate), bowl: await qty(bowl) };
+      await http().patch(`/stores/${storeA.id}/orders/${manual.id}/status`).set(as('ownerA')).send({ status: 'CONFIRMED' }).expect(200);
+      await http().post(`/stores/${storeA.id}/orders/${manual.id}/cancel`).set(as('ownerA')).send({ reason: 'Customer changed mind on WhatsApp' }).expect(200);
+      expect({ plate: await qty(plate), bowl: await qty(bowl) }).toEqual({ plate: before.plate + 2, bowl: before.bowl + 1 });
     });
   });
 });

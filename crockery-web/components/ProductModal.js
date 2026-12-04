@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { formatRs } from "../lib/products";
+import { productOrderMessage, waLink } from "../lib/whatsapp";
 
-export default function ProductModal({ product, onClose, onAdd }) {
+export default function ProductModal({ product, onClose, onAdd, whatsapp, storeName }) {
   const [variantIndex, setVariantIndex] = useState(
     Math.max(0, product.variants.findIndex((v) => v.oldPrice)),
   );
@@ -30,7 +31,7 @@ export default function ProductModal({ product, onClose, onAdd }) {
           <div>
             <h2>{product.name}</h2>
             <p className="muted">{product.description}</p>
-            <p><b>Size &amp; colour</b> — colour is part of each variant in the backend, so pick a variant, not a colour on its own.</p>
+            <p><b>Choose a size</b></p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {product.variants.map((v, i) => (
                 <button key={v.id} className={`variant-btn ${i === variantIndex ? "active" : ""}`} onClick={() => setVariantIndex(i)}>
@@ -53,13 +54,29 @@ export default function ProductModal({ product, onClose, onAdd }) {
               <span className="qty">
                 <button onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
                 <b>{qty}</b>
-                <button onClick={() => setQty(qty + 1)}>+</button>
+                <button onClick={() => setQty(Math.min(Math.max(1, variant.stock), qty + 1))} disabled={qty >= variant.stock}>+</button>
               </span>
               <span className="price">{formatRs(variant.price * qty)}</span>
             </div>
             <button className="btn full" style={{ marginTop: 14 }} onClick={() => { onAdd(product, variant, qty); onClose(); }}>
               Add to cart — {formatRs(variant.price * qty)}
             </button>
+            {whatsapp && (
+              <a
+                className="btn secondary full"
+                style={{ marginTop: 10, display: "block", textAlign: "center", textDecoration: "none" }}
+                href={waLink(whatsapp, productOrderMessage(storeName || "", [{
+                  name: product.name,
+                  variant: [variant.size || (variant.pieces > 1 ? `${variant.pieces} pcs` : ""), variant.color].filter(Boolean).join(" · "),
+                  qty,
+                  price: variant.price,
+                }]))}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Order on WhatsApp
+              </a>
+            )}
             <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>Cash on delivery · Fragile-safe packing · Breakage cover</p>
           </div>
         </div>

@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { adminLogin, getMe, API_URL } from "../../../lib/admin-api";
+import { adminLogin, getMe } from "../../../lib/admin-api";
+import { AdminError, AdminField, Skeleton } from "../../../components/AdminShell";
 
-// Owner login. POST /auth/login sets httpOnly cookies; there is no token
-// to store. Signup is NOT offered here: backend signup requires a
-// verified email OTP first (AuthService.ensureEmailVerifiedForSignup),
-// so use an existing owner account — e.g. the default user created by
-// `npm run seed` in the backend, made an owner by the crockery seed.
+// Owner login. POST /auth/login sets httpOnly cookies; no token is stored
+// in the browser. There is no self-signup here — owner accounts come from
+// the backend seed or a store invitation (see RUNBOOK.md).
 export default function AdminLogin() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -32,33 +31,31 @@ export default function AdminLogin() {
       router.push("/admin");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed.");
-    } finally {
       setBusy(false);
     }
   }
 
-  if (checking) return <main className="admin-login-wrap"><div className="admin-login-card"><p className="muted">Checking your session…</p><div className="admin-skeleton" /><div className="admin-skeleton" style={{ width: "60%" }} /></div></main>;
-
   return (
-    <main className="admin-login-wrap">
-      <div className="admin-login-card">
-        <p className="admin-login-brand">Table <span>&amp;</span> Clay</p>
-        <span className="eyebrow">Owner admin</span>
-        <h1>Welcome back</h1>
-        <p className="muted">Sign in with the owner account for your store. Backend: {API_URL}. Cookies are used for sign-in — no token is stored in the browser.</p>
-        {error && <p role="alert" className="admin-alert">{error}</p>}
-        <form onSubmit={submit}>
-          <div className="field"><label>Email *</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></div>
-          <div className="field"><label>Password *</label><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></div>
-          <button className="btn full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        </form>
-        <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>
-          No account yet? Create the default user with the backend seed
-          (<code>npm run seed</code> with DEFAULT_USER_EMAIL /
-          DEFAULT_USER_PASSWORD), then seed the crockery store with that
-          email in DEMO_OWNER_EMAILS. See RUNBOOK.md.
-        </p>
-        <p><a href="/">← Back to storefront</a></p>
+    <main className="a-login">
+      <div className="a-login-card">
+        <span className="a-logo">T&amp;C</span>
+        {checking ? <Skeleton lines={3} /> : (
+          <>
+            <h1>Log in</h1>
+            <p>Continue to Table &amp; Clay admin</p>
+            <AdminError error={error} />
+            <form onSubmit={submit} className="a-stack">
+              <AdminField label="Email">
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus />
+              </AdminField>
+              <AdminField label="Password">
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+              </AdminField>
+              <button className="abtn abtn-primary abtn-lg abtn-block" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
+            </form>
+          </>
+        )}
+        <div className="a-login-foot"><a href="/">← Back to the store</a></div>
       </div>
     </main>
   );

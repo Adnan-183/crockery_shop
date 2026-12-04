@@ -10,6 +10,7 @@ import {
   AdvancePaymentStatus,
   InventoryMovementType,
   OrderPaymentStatus,
+  OrderSource,
   OrderStatus,
   PaymentMethod,
   Prisma,
@@ -29,37 +30,35 @@ import {
 } from '../customer/customer.utils';
 import { InventoryService } from '../inventory/inventory.service';
 import { StoreService } from '../store/store.service';
-import { CheckoutDto } from './dto';
+import { CheckoutDto, CreateManualOrderDto } from './dto';
 import { activePreorderDate } from '../store/preorder';
 import { activeAdvancePayment, advanceAmount } from '../store/advance-payment';
+
+const ORDER_VARIANT_INCLUDE = {
+  inventory: true,
+  product: {
+    include: {
+      media: {
+        orderBy: [
+          { isPrimary: 'desc' },
+          { sortOrder: 'asc' },
+          { createdAt: 'asc' },
+        ],
+        take: 1,
+      },
+    },
+  },
+  attributes: {
+    include: {
+      attributeValue: { include: { attribute: true } },
+    },
+  },
+} satisfies Prisma.ProductVariantInclude;
 
 const CHECKOUT_CART_INCLUDE = {
   items: {
     orderBy: { createdAt: 'asc' },
-    include: {
-      productVariant: {
-        include: {
-          inventory: true,
-          product: {
-            include: {
-              media: {
-                orderBy: [
-                  { isPrimary: 'desc' },
-                  { sortOrder: 'asc' },
-                  { createdAt: 'asc' },
-                ],
-                take: 1,
-              },
-            },
-          },
-          attributes: {
-            include: {
-              attributeValue: { include: { attribute: true } },
-            },
-          },
-        },
-      },
-    },
+    include: { productVariant: { include: ORDER_VARIANT_INCLUDE } },
   },
 } satisfies Prisma.CartInclude;
 
@@ -67,13 +66,23 @@ const ORDER_CONFIRMATION_INCLUDE = {
   orderItems: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.OrderInclude;
 
-type CheckoutCart = Prisma.CartGetPayload<{
-  include: typeof CHECKOUT_CART_INCLUDE;
+type OrderVariant = Prisma.ProductVariantGetPayload<{
+  include: typeof ORDER_VARIANT_INCLUDE;
 }>;
+/** One line to price and snapshot: a cart item, or a line staff entered. */
+type OrderLine = { quantity: number; productVariant: OrderVariant };
+type OrderSnapshot = ReturnType<CheckoutService['snapshotLines']>[number];
 type CheckoutOrder = Prisma.OrderGetPayload<{
   include: typeof ORDER_CONFIRMATION_INCLUDE;
 }>;
 type Tx = Prisma.TransactionClient;
+
+const MANUAL_SOURCE_LABEL: Record<OrderSource, string> = {
+  WEBSITE: 'Website',
+  WHATSAPP: 'WhatsApp',
+  PHONE: 'Phone',
+  IN_STORE: 'In-store',
+};
 
 @Injectable()
 export class CheckoutService {
@@ -140,7 +149,7 @@ export class CheckoutService {
           throw new BadRequestException('Cart is empty');
         }
 
-        const snapshots = this.snapshotItems(cart, store.id);
+        const snapshots = this.snapshotLines(cart.items, store.id, 'Cart');
         const checkoutFingerprint = this.hash({
           payload: normalized,
           items: snapshots
@@ -164,22 +173,8 @@ export class CheckoutService {
         const customer = await this.resolveCustomer(tx, store.id, normalized);
         await this.resolveCustomerAddress(tx, customer.id, normalized);
 
-        const subtotal = this.money(
-          snapshots.reduce(
-            (sum, item) => sum.plus(item.baseUnitPrice.mul(item.quantity)),
-            new Prisma.Decimal(0),
-          ),
-        );
-        const discountAmount = this.money(
-          snapshots.reduce(
-            (sum, item) => sum.plus(item.discountAmount.mul(item.quantity)),
-            new Prisma.Decimal(0),
-          ),
-        );
-        const shippingAmount = new Prisma.Decimal(0).toDecimalPlaces(2);
-        const total = this.money(
-          subtotal.minus(discountAmount).plus(shippingAmount),
-        );
+        const { subtotal, discountAmount, shippingAmount, total } =
+          this.totals(snapshots);
 
         const createdOrder = await tx.order.create({
           data: {
@@ -223,46 +218,9 @@ export class CheckoutService {
           },
         });
 
-        for (const item of snapshots) {
-          const orderItem = await tx.orderItem.create({
-            data: {
-              orderId: createdOrder.id,
-              productVariantId: item.productVariantId,
-              productName: item.productName,
-              variantName: item.variantName,
-              sku: item.sku,
-              price: item.baseUnitPrice,
-              discount: item.discountPercent,
-              baseUnitPrice: item.baseUnitPrice,
-              discountPercent: item.discountPercent,
-              discountAmount: item.discountAmount,
-              effectiveUnitPrice: item.effectiveUnitPrice,
-              quantity: item.quantity,
-              lineTotal: item.lineTotal,
-              imageUrl: item.imageUrl,
-              attributes: item.attributes,
-            },
-          });
-
-          try {
-            await this.inventoryService.decreaseStock(tx, {
-              storeId: store.id,
-              productVariantId: item.productVariantId,
-              quantity: item.quantity,
-              type: InventoryMovementType.SALE,
-              referenceType: 'ORDER_ITEM',
-              referenceId: orderItem.id,
-              reason: 'Guest COD checkout',
-            });
-          } catch (error) {
-            if (error instanceof BadRequestException) {
-              throw new BadRequestException(
-                `Insufficient stock for ${item.variantName}`,
-              );
-            }
-            throw error;
-          }
-        }
+        await this.createItemsAndTakeStock(tx, store.id, createdOrder.id, snapshots, {
+          reason: 'Guest COD checkout',
+        });
 
         await tx.cart.delete({ where: { id: cart.id } });
         return tx.order.findUniqueOrThrow({
@@ -297,7 +255,181 @@ export class CheckoutService {
     }
   }
 
+  /**
+   * An order staff enter for a customer who ordered outside the website
+   * (WhatsApp, phone, in-store). Same rules as checkout: prices come from the
+   * live variants, stock is checked and deducted in the inventory ledger in
+   * one transaction, and the customer record is found or created by phone.
+   * `orderKey` makes a retried submit return the same order instead of a
+   * second one.
+   */
+  async createManualOrder(storeId: string, dto: CreateManualOrderDto, userId?: string) {
+    const store = await this.prisma.store.findUnique({
+      where: { id: storeId },
+      include: { settings: true },
+    });
+    if (!store) throw new NotFoundException('Store not found');
+    if (!store.settings) {
+      throw new ConflictException('Store is not configured for orders');
+    }
+
+    const variantIds = dto.items.map((item) => item.productVariantId);
+    if (new Set(variantIds).size !== variantIds.length) {
+      throw new BadRequestException(
+        'Each product can only be added once — change its quantity instead',
+      );
+    }
+
+    const intent = {
+      ...this.normalizeContact(dto),
+      source: dto.source,
+      note: dto.note?.trim() || null,
+      advancePayment: dto.advancePayment
+        ? {
+            method: dto.advancePayment.method,
+            reference: dto.advancePayment.reference.trim().toUpperCase(),
+            amount: new Prisma.Decimal(dto.advancePayment.amount).toFixed(2),
+          }
+        : null,
+      items: dto.items
+        .map((item) => ({ productVariantId: item.productVariantId, quantity: item.quantity }))
+        .sort((a, b) => a.productVariantId.localeCompare(b.productVariantId)),
+    };
+    const payloadHash = this.hash(intent);
+
+    const replay = await this.replayManualOrder(storeId, dto.orderKey, payloadHash);
+    if (replay) return replay;
+
+    try {
+      const order = await this.prisma.$transaction(async (tx) => {
+        const variants = await tx.productVariant.findMany({
+          where: { id: { in: variantIds }, storeId },
+          include: ORDER_VARIANT_INCLUDE,
+        });
+        const byId = new Map(variants.map((variant) => [variant.id, variant]));
+        const lines = dto.items.map((item) => {
+          const productVariant = byId.get(item.productVariantId);
+          if (!productVariant) {
+            throw new BadRequestException('Order contains an unavailable product');
+          }
+          return { quantity: item.quantity, productVariant };
+        });
+        const snapshots = this.snapshotLines(lines, storeId, 'Order');
+        const { subtotal, discountAmount, shippingAmount, total } = this.totals(snapshots);
+
+        const advance = intent.advancePayment;
+        if (advance) {
+          if (new Prisma.Decimal(advance.amount).greaterThan(total)) {
+            throw new BadRequestException('Advance received cannot be more than the order total');
+          }
+          const reused = await tx.order.findFirst({
+            where: { storeId, advancePaymentReference: advance.reference },
+            select: { id: true },
+          });
+          if (reused) {
+            throw new ConflictException('This transaction ID has already been used for another order');
+          }
+        }
+
+        const customer = await this.resolveCustomer(tx, storeId, intent);
+        await this.resolveCustomerAddress(tx, customer.id, intent);
+        const preorderShipsFrom = activePreorderDate(store.settings!);
+        const now = new Date();
+
+        const createdOrder = await tx.order.create({
+          data: {
+            storeId,
+            customerId: customer.id,
+            source: intent.source,
+            note: intent.note,
+            createdById: userId ?? null,
+            checkoutKey: dto.orderKey,
+            checkoutPayloadHash: payloadHash,
+            orderNumber: this.generateOrderNumber(),
+            customerFirstName: intent.firstName,
+            customerLastName: intent.lastName,
+            customerEmail: intent.email,
+            customerPhone: intent.phone,
+            shippingAddressLine1: intent.shippingAddress.addressLine1,
+            shippingAddressLine2: intent.shippingAddress.addressLine2,
+            shippingCity: intent.shippingAddress.city,
+            shippingStateProvince: intent.shippingAddress.stateProvince,
+            shippingPostalCode: intent.shippingAddress.postalCode,
+            shippingCountry: intent.shippingAddress.country,
+            paymentMethod: PaymentMethod.COD,
+            paymentStatus: OrderPaymentStatus.UNPAID,
+            currency: store.settings!.currency,
+            subtotal,
+            discountAmount,
+            shippingAmount,
+            totalAmount: total,
+            totalDiscount: discountAmount,
+            orderStatus: OrderStatus.PENDING,
+            isPreorder: preorderShipsFrom !== null,
+            preorderShipsFrom,
+            // Staff are recording money they have already seen arrive, so the
+            // advance is verified on entry rather than queued for review.
+            ...(advance
+              ? {
+                  advancePaymentStatus: AdvancePaymentStatus.VERIFIED,
+                  advancePaymentMethod: advance.method,
+                  advancePaymentAmount: new Prisma.Decimal(advance.amount),
+                  advancePaymentReference: advance.reference,
+                  advancePaymentSubmittedAt: now,
+                  advancePaymentReviewedAt: now,
+                  advancePaymentReviewNote: 'Recorded by staff with the order',
+                }
+              : {}),
+          },
+        });
+
+        await this.createItemsAndTakeStock(tx, storeId, createdOrder.id, snapshots, {
+          reason: `${MANUAL_SOURCE_LABEL[intent.source]} order entered by staff`,
+          createdById: userId,
+        });
+        return createdOrder;
+      });
+      return { id: order.id, created: true };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        // Two submits with the same key raced: the loser returns the winner's order.
+        const raced = await this.replayManualOrder(storeId, dto.orderKey, payloadHash);
+        if (raced) return raced;
+        throw new ConflictException('The order could not be created; refresh and try again');
+      }
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('The order could not be created');
+    }
+  }
+
+  private async replayManualOrder(storeId: string, orderKey: string, payloadHash: string) {
+    const existing = await this.prisma.order.findFirst({
+      where: { storeId, checkoutKey: orderKey },
+      select: { id: true, checkoutPayloadHash: true, guestCartTokenHash: true },
+    });
+    if (!existing) return null;
+    if (existing.guestCartTokenHash !== null || existing.checkoutPayloadHash !== payloadHash) {
+      throw new ConflictException('This order key was already used with different details');
+    }
+    return { id: existing.id, created: false };
+  }
+
   private normalizeIntent(dto: CheckoutDto) {
+    return {
+      ...this.normalizeContact(dto),
+      paymentMethod: PaymentMethod.COD,
+      // Part of the idempotency hash: retrying a checkoutKey with another transfer is a conflict.
+      advancePayment: dto.advancePayment
+        ? { method: dto.advancePayment.method, reference: dto.advancePayment.reference.trim().toUpperCase() }
+        : null,
+    };
+  }
+
+  /** Customer name, phone (E.164) and shipping address, trimmed and validated. */
+  private normalizeContact(dto: Pick<CheckoutDto, 'firstName' | 'lastName' | 'phone' | 'email' | 'shippingAddress'>) {
     const country = dto.shippingAddress.country.trim().toUpperCase();
     const phone = normalizeCheckoutPhone(dto.phone, country);
     if (!phone) {
@@ -309,11 +441,6 @@ export class CheckoutService {
       lastName: dto.lastName?.trim() || null,
       phone,
       email: normalizeEmail(dto.email) ?? null,
-      paymentMethod: PaymentMethod.COD,
-      // Part of the idempotency hash: retrying a checkoutKey with another transfer is a conflict.
-      advancePayment: dto.advancePayment
-        ? { method: dto.advancePayment.method, reference: dto.advancePayment.reference.trim().toUpperCase() }
-        : null,
       shippingAddress: {
         addressLine1: dto.shippingAddress.addressLine1.trim(),
         addressLine2: dto.shippingAddress.addressLine2?.trim() || null,
@@ -325,26 +452,31 @@ export class CheckoutService {
     };
   }
 
-  private snapshotItems(cart: CheckoutCart, storeId: string) {
-    return cart.items.map((cartItem) => {
-      if (!Number.isInteger(cartItem.quantity) || cartItem.quantity < 1) {
-        throw new BadRequestException('Cart contains an invalid quantity');
+  /**
+   * Prices each line from the live variant (never from the client), checks it
+   * belongs to the store and has stock, and freezes the snapshot stored on the
+   * order item. `noun` only words the error ("Cart contains…").
+   */
+  private snapshotLines(lines: OrderLine[], storeId: string, noun: 'Cart' | 'Order') {
+    return lines.map((line) => {
+      if (!Number.isInteger(line.quantity) || line.quantity < 1) {
+        throw new BadRequestException(`${noun} contains an invalid quantity`);
       }
-      const variant = cartItem.productVariant;
+      const variant = line.productVariant;
       const product = variant.product;
       if (
         variant.storeId !== storeId ||
         product.storeId !== storeId ||
         product.isDeleted
       ) {
-        throw new BadRequestException('Cart contains an unavailable product');
+        throw new BadRequestException(`${noun} contains an unavailable product`);
       }
       if (!variant.inventory) {
-        throw new BadRequestException('Cart item inventory is unavailable');
+        throw new BadRequestException(`${noun} item inventory is unavailable`);
       }
       const available =
         variant.inventory.quantity - variant.inventory.reservedQuantity;
-      if (available < cartItem.quantity) {
+      if (available < line.quantity) {
         throw new BadRequestException(`Insufficient stock for ${variant.name}`);
       }
 
@@ -355,7 +487,7 @@ export class CheckoutService {
         discountPercent.isNegative() ||
         discountPercent.greaterThan(100)
       ) {
-        throw new BadRequestException('Cart contains invalid pricing');
+        throw new BadRequestException(`${noun} contains invalid pricing`);
       }
       const discountAmount = this.money(
         baseUnitPrice.mul(discountPercent).div(100),
@@ -385,12 +517,12 @@ export class CheckoutService {
         productName: product.name,
         variantName: variant.name,
         sku: variant.sku,
-        quantity: cartItem.quantity,
+        quantity: line.quantity,
         baseUnitPrice,
         discountPercent,
         discountAmount,
         effectiveUnitPrice,
-        lineTotal: this.money(effectiveUnitPrice.mul(cartItem.quantity)),
+        lineTotal: this.money(effectiveUnitPrice.mul(line.quantity)),
         imageUrl: product.media[0]?.url ?? null,
         attributes: attributes as Prisma.InputJsonValue,
       };
@@ -400,7 +532,7 @@ export class CheckoutService {
   private async resolveCustomer(
     tx: Tx,
     storeId: string,
-    intent: ReturnType<CheckoutService['normalizeIntent']>,
+    intent: ReturnType<CheckoutService['normalizeContact']>,
   ) {
     let customer = await tx.customer.findFirst({
       where: { storeId, phoneNormalized: intent.phone },
@@ -454,7 +586,7 @@ export class CheckoutService {
   private async resolveCustomerAddress(
     tx: Tx,
     customerId: string,
-    intent: ReturnType<CheckoutService['normalizeIntent']>,
+    intent: ReturnType<CheckoutService['normalizeContact']>,
   ) {
     const fullName = [intent.firstName, intent.lastName]
       .filter(Boolean)
@@ -587,6 +719,75 @@ export class CheckoutService {
         : null,
       createdAt: order.createdAt,
     };
+  }
+
+  private totals(snapshots: OrderSnapshot[]) {
+    const subtotal = this.money(
+      snapshots.reduce(
+        (sum, item) => sum.plus(item.baseUnitPrice.mul(item.quantity)),
+        new Prisma.Decimal(0),
+      ),
+    );
+    const discountAmount = this.money(
+      snapshots.reduce(
+        (sum, item) => sum.plus(item.discountAmount.mul(item.quantity)),
+        new Prisma.Decimal(0),
+      ),
+    );
+    const shippingAmount = new Prisma.Decimal(0).toDecimalPlaces(2);
+    const total = this.money(subtotal.minus(discountAmount).plus(shippingAmount));
+    return { subtotal, discountAmount, shippingAmount, total };
+  }
+
+  /** Writes the order items and deducts each one's stock in the ledger (SALE). */
+  private async createItemsAndTakeStock(
+    tx: Tx,
+    storeId: string,
+    orderId: string,
+    snapshots: OrderSnapshot[],
+    ledger: { reason: string; createdById?: string },
+  ) {
+    for (const item of snapshots) {
+      const orderItem = await tx.orderItem.create({
+        data: {
+          orderId,
+          productVariantId: item.productVariantId,
+          productName: item.productName,
+          variantName: item.variantName,
+          sku: item.sku,
+          price: item.baseUnitPrice,
+          discount: item.discountPercent,
+          baseUnitPrice: item.baseUnitPrice,
+          discountPercent: item.discountPercent,
+          discountAmount: item.discountAmount,
+          effectiveUnitPrice: item.effectiveUnitPrice,
+          quantity: item.quantity,
+          lineTotal: item.lineTotal,
+          imageUrl: item.imageUrl,
+          attributes: item.attributes,
+        },
+      });
+
+      try {
+        await this.inventoryService.decreaseStock(tx, {
+          storeId,
+          productVariantId: item.productVariantId,
+          quantity: item.quantity,
+          type: InventoryMovementType.SALE,
+          referenceType: 'ORDER_ITEM',
+          referenceId: orderItem.id,
+          reason: ledger.reason,
+          ...(ledger.createdById ? { createdById: ledger.createdById } : {}),
+        });
+      } catch (error) {
+        if (error instanceof BadRequestException) {
+          throw new BadRequestException(
+            `Insufficient stock for ${item.variantName}`,
+          );
+        }
+        throw error;
+      }
+    }
   }
 
   private money(value: Prisma.Decimal) {

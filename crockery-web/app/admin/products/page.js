@@ -1,10 +1,34 @@
 "use client";
 import { useEffect, useState } from "react";
-import AdminShell, { AdminError, AdminField } from "../../../components/AdminShell";
+import AdminShell, {
+  AdminError, AdminField, Badge, Card, EmptyState, Icon, Modal, PageHeader, Pagination, Skeleton, Thumb, useToast,
+} from "../../../components/AdminShell";
 import {
   listAdminProducts, createAdminProduct, deleteAdminProduct, listAdminCategories,
 } from "../../../lib/admin-api";
 import { formatRs } from "../../../lib/products";
+
+const LOW_STOCK = 8;
+const EMPTY = { title: "", description: "", categoryId: "", variantName: "", price: "", sku: "", size: "", color: "", discount: "", stock: "" };
+
+const salePrice = (v) => Number(v.price) * (1 - Number(v.discount || 0) / 100);
+
+function priceRange(variants) {
+  if (!variants?.length) return "—";
+  const prices = variants.map(salePrice);
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  return lo === hi ? formatRs(lo) : `${formatRs(lo)} – ${formatRs(hi)}`;
+}
+
+function Inventory({ variants }) {
+  const vs = variants || [];
+  const total = vs.reduce((s, v) => s + Number(v.stock || 0), 0);
+  const low = vs.some((v) => Number(v.stock) <= LOW_STOCK);
+  const label = `${total} in stock${vs.length > 1 ? ` for ${vs.length} variants` : ""}`;
+  if (total <= 0) return <span className="a-low">Out of stock</span>;
+  return <span className={low ? "a-low" : ""}>{label}</span>;
+}
 
 function Products({ store }) {
   const [products, setProducts] = useState([]);
@@ -12,28 +36,26 @@ function Products({ store }) {
   const [meta, setMeta] = useState(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({
-    title: "", description: "", categoryId: "",
-    variantName: "", price: "", sku: "", size: "", color: "", discount: "", stock: "",
-  });
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(EMPTY);
+  const [toast, showToast] = useToast();
 
-  async function load(p = page, q = search) {
+  async function load(p = page, q = query) {
     setLoading(true);
     setError("");
     try {
       const [pr, cat] = await Promise.all([
         listAdminProducts(store.id, { page: p, limit: 20, search: q }),
-        listAdminCategories(store.id, { limit: 50 }),
+        categories.length ? Promise.resolve(null) : listAdminCategories(store.id, { limit: 50 }),
       ]);
       setProducts(pr.data || []);
       setMeta(pr.meta || null);
-      setCategories(cat.data || []);
-      if (!form.categoryId && (cat.data || []).length) {
-        setForm((f) => ({ ...f, categoryId: cat.data[0].id }));
-      }
+      if (cat) setCategories(cat.data || []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load products.");
     } finally {
@@ -41,11 +63,30 @@ function Products({ store }) {
     }
   }
 
-  useEffect(() => { load(1, ""); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [store.id]);
+  useEffect(() => {
+    load(1, "");
+    if (new URLSearchParams(window.location.search).get("new")) setShowCreate(true);
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [store.id]);
+
+  function runSearch(e) {
+    e.preventDefault();
+    setQuery(search);
+    setPage(1);
+    load(1, search);
+  }
+
+  function openCreate() {
+    const firstActive = categories.find((c) => c.isActive !== false);
+    setForm({ ...EMPTY, categoryId: firstActive?.id || "" });
+    setFormError("");
+    setShowCreate(true);
+  }
 
   async function create(e) {
     e.preventDefault();
-    setError("");
+    setFormError("");
+    setSaving(true);
     const variant = {
       name: form.variantName || `${form.title} - ${form.size || "Standard"}`,
       price: Number(form.price),
@@ -56,94 +97,129 @@ function Products({ store }) {
       stock: Number(form.stock),
     };
     try {
-      await createAdminProduct(store.id, {
+      const created = await createAdminProduct(store.id, {
         title: form.title,
         ...(form.description ? { description: form.description } : {}),
         categoryId: form.categoryId,
         productVariants: [variant],
       });
       setShowCreate(false);
-      setForm({ title: "", description: "", categoryId: form.categoryId, variantName: "", price: "", sku: "", size: "", color: "", discount: "", stock: "" });
-      load(1, search);
+      showToast("Product created");
+      if (created?.id) { window.location.href = `/admin/products/${created.id}`; return; }
+      load(1, query);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the product.");
+      setFormError(err instanceof Error ? err.message : "Could not create the product.");
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function remove(id, name) {
-    if (!window.confirm(`Delete "${name}"? This soft-deletes the product.`)) return;
+  async function remove(p) {
+    if (!window.confirm(`Delete "${p.name}"? It will be removed from the store.`)) return;
     setError("");
     try {
-      await deleteAdminProduct(store.id, id);
-      load(page, search);
+      await deleteAdminProduct(store.id, p.id);
+      showToast("Product deleted");
+      load(page, query);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete the product.");
     }
   }
 
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const totalPages = meta?.totalPages || 1;
+  const total = meta?.total ?? meta?.totalItems;
+
   return (
-    <div>
-      <div className="admin-page-head">
-        <h1>Products</h1>
-        <p className="muted">Manage the catalogue, variants and stock for this store.</p>
-      </div>
+    <div className="a-page">
+      <PageHeader
+        title="Products"
+        actions={<button className="abtn abtn-primary" onClick={openCreate}><Icon name="plus" size={16} />Add product</button>}
+      />
       <AdminError error={error} />
-      <div className="toolbar">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products…" aria-label="Search products" />
-        <button className="btn secondary" onClick={() => { setPage(1); load(1, search); }}>Search</button>
-        <button className="btn" onClick={() => setShowCreate(!showCreate)}>{showCreate ? "Cancel" : "+ New product"}</button>
-      </div>
+
+      <Card flush>
+        <form className="a-filterbar" onSubmit={runSearch} role="search">
+          <div className="a-search">
+            <Icon name="search" size={16} />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products" aria-label="Search products" />
+          </div>
+          <button className="abtn abtn-secondary">Search</button>
+          {query && <button type="button" className="abtn abtn-plain" onClick={() => { setSearch(""); setQuery(""); setPage(1); load(1, ""); }}>Clear</button>}
+        </form>
+
+        {loading ? <div className="a-card-body"><Skeleton lines={6} /></div> : products.length === 0 ? (
+          query
+            ? <EmptyState icon="search" title="No products found">Try changing the search term.</EmptyState>
+            : <EmptyState title="Add your first product" action={<button className="abtn abtn-primary" onClick={openCreate}>Add product</button>}>Products you add appear in your online store.</EmptyState>
+        ) : (
+          <div className="a-table-wrap">
+            <table className="a-table">
+              <thead><tr><th>Product</th><th className="hide-sm">Status</th><th>Inventory</th><th className="hide-sm">Category</th><th className="num">Price</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>
+                {products.map((p) => (
+                  <tr key={p.id} className="clickable" onClick={() => { window.location.href = `/admin/products/${p.id}`; }}>
+                    <td>
+                      <div className="a-cell-product">
+                        <Thumb src={(p.media || []).find((m) => m.isPrimary)?.url || p.media?.[0]?.url} alt={p.name} />
+                        <a className="row-link" href={`/admin/products/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.name}</a>
+                      </div>
+                    </td>
+                    <td className="hide-sm"><Badge tone="success">Active</Badge></td>
+                    <td><Inventory variants={p.variants} /></td>
+                    <td className="hide-sm">{p.category?.name || "—"}</td>
+                    <td className="num">{priceRange(p.variants)}</td>
+                    <td className="num" onClick={(e) => e.stopPropagation()}>
+                      <button className="abtn abtn-critical-plain" onClick={() => remove(p)} aria-label={`Delete ${p.name}`} title="Delete"><Icon name="trash" size={16} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {meta && products.length > 0 && (
+          <Pagination page={page} totalPages={totalPages} total={total} noun="products" onChange={(p) => { setPage(p); load(p, query); }} />
+        )}
+      </Card>
 
       {showCreate && (
-        <form onSubmit={create} className="admin-card">
-          <h2>New product</h2>
-          <AdminField label="Title *"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></AdminField>
-          <AdminField label="Description"><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></AdminField>
-          <AdminField label="Category *">
-            <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} required>
-              <option value="">Choose a category</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        <Modal
+          title="Add product"
+          onClose={() => setShowCreate(false)}
+          onSubmit={create}
+          footer={<>
+            <button type="button" className="abtn abtn-secondary" onClick={() => setShowCreate(false)}>Cancel</button>
+            <button className="abtn abtn-primary" disabled={saving}>{saving ? "Saving…" : "Save product"}</button>
+          </>}
+        >
+          <AdminError error={formError} />
+          <AdminField label="Title"><input value={form.title} onChange={set("title")} required placeholder="e.g. Royal Porcelain Dinner Set" /></AdminField>
+          <AdminField label="Description"><textarea value={form.description} onChange={set("description")} rows={3} /></AdminField>
+          <AdminField label="Category">
+            <select value={form.categoryId} onChange={set("categoryId")} required>
+              <option value="">Select a category</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}{c.isActive === false ? " (hidden)" : ""}</option>)}
             </select>
           </AdminField>
-          <h3>First variant (required — the purchasable unit)</h3>
-          <AdminField label="Variant name"><input value={form.variantName} onChange={(e) => setForm({ ...form, variantName: e.target.value })} placeholder="e.g. Royal Porcelain - 72 pcs" /></AdminField>
-          <AdminField label="Price (Rs, base price before discount) *"><input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></AdminField>
-          <AdminField label="SKU *"><input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required placeholder="Unique per store" /></AdminField>
-          <AdminField label="Size *"><input value={form.size} onChange={(e) => setForm({ ...form, size: e.target.value })} required placeholder="e.g. 72 pcs" hint="Size encodes the piece count for crockery (e.g. '72 pcs')." /></AdminField>
-          <AdminField label="Colour"><input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} /></AdminField>
-          <AdminField label="Discount %"><input type="number" min="0" max="100" step="0.01" value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} /></AdminField>
-          <AdminField label="Initial stock *"><input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required hint="Stock is set once here; change it later with Adjust stock (inventory ledger)." /></AdminField>
-          <button className="btn">Create product</button>
-        </form>
-      )}
 
-      {loading ? <div className="admin-loading" aria-busy="true"><div className="admin-skeleton" style={{ width: "70%" }} /><div className="admin-skeleton" style={{ width: "50%" }} /></div> : products.length === 0 ? (
-        <p className="admin-empty">No products found.</p>
-      ) : (
-        <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead><tr><th>Product</th><th>Category</th><th>Variants</th><th style={{ textAlign: "right" }}>From</th><th /></tr></thead>
-          <tbody>
-            {products.map((p) => (
-              <tr key={p.id}>
-                <td><a href={`/admin/products/${p.id}`}>{p.name}</a><br /><span className="muted" style={{ fontSize: 13 }}>{p.slug}</span></td>
-                <td>{p.category?.name || "—"}</td>
-                <td>{(p.variants || []).length}</td>
-                <td style={{ textAlign: "right" }}>{(p.variants || []).length ? formatRs(Math.min(...p.variants.map((v) => Number(v.price) * (1 - Number(v.discount || 0) / 100)))) : "—"}</td>
-                <td style={{ textAlign: "right" }}><button className="btn ghost" onClick={() => remove(p.id, p.name)}>Delete</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+          <div className="a-section-title">Pricing &amp; inventory</div>
+          <div className="a-grid-2">
+            <AdminField label="Price" prefix="Rs"><input type="number" min="0" step="1" value={form.price} onChange={set("price")} required /></AdminField>
+            <AdminField label="Discount %"><input type="number" min="0" max="100" step="1" value={form.discount} onChange={set("discount")} placeholder="0" /></AdminField>
+            <AdminField label="SKU" hint="Unique within your store"><input value={form.sku} onChange={set("sku")} required /></AdminField>
+            <AdminField label="Quantity in stock"><input type="number" min="0" step="1" value={form.stock} onChange={set("stock")} required /></AdminField>
+          </div>
+
+          <div className="a-section-title">Variant</div>
+          <div className="a-grid-2">
+            <AdminField label="Size" hint="e.g. 72 pcs, 24 cm, 750 ml"><input value={form.size} onChange={set("size")} required /></AdminField>
+            <AdminField label="Colour"><input value={form.color} onChange={set("color")} /></AdminField>
+          </div>
+          <AdminField label="Variant name" hint="Optional — defaults to “Title - Size”"><input value={form.variantName} onChange={set("variantName")} /></AdminField>
+        </Modal>
       )}
-      {meta && (
-        <div className="admin-btn-row">
-          <button className="btn secondary" disabled={page <= 1} onClick={() => { const p = page - 1; setPage(p); load(p, search); }}>← Previous</button>
-          <span className="muted">Page {meta.currentPage || page} of {meta.totalPages || 1} · {meta.total ?? products.length} products</span>
-          <button className="btn secondary" disabled={meta.totalPages && page >= meta.totalPages} onClick={() => { const p = page + 1; setPage(p); load(p, search); }}>Next →</button>
-        </div>
-      )}
+      {toast}
     </div>
   );
 }
