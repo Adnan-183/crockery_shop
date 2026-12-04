@@ -45,7 +45,7 @@ export default function CartDrawer({ cart, gift, setGift, onClose, onQty, onRemo
                   ) : null}
                   <div style={{ flex: 1 }}>
                     <b>{item.name}</b>
-                    <p className="muted" style={{ fontSize: 13 }}>{item.pieces} pieces{item.color ? ` · ${item.color}` : ""}{item.size ? ` · ${item.size}` : ""}</p>
+                    <p className="muted" style={{ fontSize: 13 }}>{[item.size || (item.pieces ? `${item.pieces} pcs` : ""), item.color].filter(Boolean).join(" · ")}</p>
                     <p>{formatRs(item.price)} each</p>
                     {item.isPurchasable === false && (
                       <p className="low">{item.unavailableReason === "INSUFFICIENT_STOCK" ? "Not enough stock for this quantity" : "This item is no longer available"}</p>

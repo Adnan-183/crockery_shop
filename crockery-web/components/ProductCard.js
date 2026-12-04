@@ -28,14 +28,16 @@ export default function ProductCard({ product, onOpen, onQuickAdd, wished, onTog
         </div>
         <h3>{product.name}</h3>
         <p className="muted card-meta">
-          {product.variants.map((v) => `${v.pieces} pcs`).join(" · ")}
+          {product.variants.map((v) => v.size || `${v.pieces} pcs`).join(" · ")}
           {product.rating ? ` · ★ ${product.rating}` : ""}
         </p>
         {product.stock <= 8 && <p className="low">Only {product.stock} left in stock</p>}
         <div className="price-row">
           <span className="price">{formatRs(main.price)}</span>
           {main.oldPrice && <span className="old">{formatRs(main.oldPrice)}</span>}
-          <span className="muted" style={{ fontSize: 13 }}>{formatRs(Math.round(main.price / Math.max(1, main.pieces)))} / piece</span>
+          {main.pieces > 1 && (
+            <span className="muted" style={{ fontSize: 13 }}>{formatRs(Math.round(main.price / main.pieces))} / piece</span>
+          )}
         </div>
         <div className="card-actions">
           <button className="btn" onClick={() => onQuickAdd(product)}>Add to cart</button>

@@ -9,7 +9,7 @@ export default function ProductModal({ product, onClose, onAdd }) {
   const [qty, setQty] = useState(1);
   const variant = product.variants[variantIndex];
   if (!variant) return null;
-  const perPiece = Math.round(variant.price / Math.max(1, variant.pieces));
+  const perPiece = (v) => (v.pieces > 1 ? ` · ${formatRs(Math.round(v.price / v.pieces))}/pc` : "");
 
   return (
     <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={product.name}>
@@ -30,11 +30,11 @@ export default function ProductModal({ product, onClose, onAdd }) {
           <div>
             <h2>{product.name}</h2>
             <p className="muted">{product.description}</p>
-            <p><b>Set size &amp; colour</b> — colour is part of each variant in the backend, so pick a variant, not a colour on its own.</p>
+            <p><b>Size &amp; colour</b> — colour is part of each variant in the backend, so pick a variant, not a colour on its own.</p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {product.variants.map((v, i) => (
                 <button key={v.id} className={`variant-btn ${i === variantIndex ? "active" : ""}`} onClick={() => setVariantIndex(i)}>
-                  <b>{v.pieces} pieces{v.color ? ` · ${v.color}` : ""}</b><br />{formatRs(v.price)} · {formatRs(perPiece)}/pc
+                  <b>{v.size || `${v.pieces} pcs`}{v.color ? ` · ${v.color}` : ""}</b><br />{formatRs(v.price)}{perPiece(v)}
                   {v.oldPrice && <><br /><span className="old">{formatRs(v.oldPrice)}</span></>}
                   {v.stock <= 8 && <><br /><span className="low">Only {v.stock} left</span></>}
                 </button>

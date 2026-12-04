@@ -94,9 +94,11 @@ const num = (v, fallback = 0) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 };
+// Piece count of a set size such as "24 pcs" or "6 pieces"; null for other
+// sizes ("28 cm", "750 ml", "Standard"), which have no per-piece price.
 export function parsePieces(size) {
-  const m = String(size ?? "").match(/(\d+)/);
-  return m ? parseInt(m[1], 10) : 1;
+  const m = String(size ?? "").match(/(\d+)\s*(?:pcs?|pieces?)\b/i);
+  return m ? parseInt(m[1], 10) : null;
 }
 function effectivePrice(base, discount) {
   return Number((base * (1 - discount / 100)).toFixed(2));
