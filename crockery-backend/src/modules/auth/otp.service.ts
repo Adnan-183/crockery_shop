@@ -15,6 +15,12 @@ import { MailService } from '../mail/mail.services';
 /** How long after a code is verified it may still be used to set a new password. */
 export const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
 
+/** Wrong guesses allowed before a code is consumed. Caps brute-force of the 6-digit code. */
+export const MAX_OTP_ATTEMPTS = 5;
+
+/** Minimum gap between OTPs for one email — a true per-email rate limit, even after a code is consumed. */
+export const OTP_REQUEST_COOLDOWN_MS = 60 * 1000;
+
 export enum OtpRequestType {
   VERIFICATION = 'verification',
   FORGOT_PASSWORD = 'forgot-password',
@@ -50,9 +56,12 @@ export class OtpService {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (lastOtp && !lastOtp.isUsed && !lastOtp.isVerified) {
+    // One code per email per cooldown, regardless of whether the last one was
+    // used, verified or locked — otherwise a locked code could be re-minted in
+    // a loop to keep brute-forcing.
+    if (lastOtp) {
       const diff = Date.now() - lastOtp.createdAt.getTime();
-      if (diff < 60 * 1000) {
+      if (diff < OTP_REQUEST_COOLDOWN_MS) {
         throw new ForbiddenException(
           'Please wait before requesting another OTP',
         );
@@ -96,6 +105,22 @@ export class OtpService {
         throw new ForbiddenException('OTP has expired');
       }
       if (otpRecord.code !== code) {
+        const attempts = (otpRecord.attempts ?? 0) + 1;
+        // Consume the code once the guess budget is spent, so the remaining
+        // codes in the 6-digit space can never be searched against it.
+        if (attempts >= MAX_OTP_ATTEMPTS) {
+          await this.prisma.oTP.update({
+            where: { id: otpId },
+            data: { attempts, isUsed: true },
+          });
+          throw new ForbiddenException(
+            'Too many incorrect attempts. Please request a new code.',
+          );
+        }
+        await this.prisma.oTP.update({
+          where: { id: otpId },
+          data: { attempts },
+        });
         throw new ForbiddenException('Invalid OTP');
       }
       await this.checkEmailForOtpRequest(otpRecord.generatedFor, status);
@@ -153,6 +178,7 @@ export class OtpService {
           expiresAt: new Date(Date.now() + 10 * 60 * 1000), // Reset OTP validity
           isUsed: false, // Reset OTP usage
           isVerified: false,
+          attempts: 0, // Fresh code gets a fresh guess budget
         },
       });
 

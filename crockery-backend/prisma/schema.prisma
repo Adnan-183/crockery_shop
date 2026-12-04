@@ -116,6 +116,9 @@ model OTP {
   expiresAt    DateTime
   isUsed       Boolean  @default(false)
   isVerified   Boolean  @default(false)
+  // Wrong-guess counter: the code is consumed once this reaches the limit,
+  // so a 6-digit OTP cannot be brute-forced.
+  attempts     Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

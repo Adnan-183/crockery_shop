@@ -17,6 +17,7 @@ interface Otp {
   expiresAt: Date;
   isUsed: boolean;
   isVerified: boolean;
+  attempts: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +58,7 @@ function makeDb() {
           id: `otp-${++seq}`,
           isUsed: false,
           isVerified: false,
+          attempts: 0,
           createdAt: now,
           updatedAt: now,
           ...data,
@@ -149,6 +151,41 @@ describe('OtpService - codes', () => {
     await expect(
       ctx.service.sendOtp('new@example.test', OtpRequestType.VERIFICATION),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('locks the code after five wrong guesses, and the right code then fails too', async () => {
+    const ctx = setup();
+    const { otpId } = await ctx.service.sendOtp(
+      'new@example.test',
+      OtpRequestType.VERIFICATION,
+    );
+    const row = ctx.otps[0];
+    const wrong = row.code === '000000' ? '111111' : '000000';
+    // Four wrong guesses are rejected but leave the code usable.
+    for (let i = 0; i < 4; i++) {
+      await expect(
+        ctx.service.verifyOtp(otpId, wrong, OtpRequestType.VERIFICATION),
+      ).rejects.toThrow('Invalid OTP');
+    }
+    // The fifth wrong guess consumes the code.
+    await expect(
+      ctx.service.verifyOtp(otpId, wrong, OtpRequestType.VERIFICATION),
+    ).rejects.toThrow('Too many incorrect attempts');
+    // Even the correct code no longer works — brute force is capped at 5 tries.
+    await expect(
+      ctx.service.verifyOtp(otpId, row.code, OtpRequestType.VERIFICATION),
+    ).rejects.toThrow('already been used');
+    expect(row.attempts).toBe(5);
+  });
+
+  it('enforces the request cooldown even after a code is consumed (no re-mint loop)', async () => {
+    const ctx = setup();
+    await ctx.service.sendOtp('new@example.test', OtpRequestType.VERIFICATION);
+    // Simulate the code being consumed (e.g. locked after wrong guesses).
+    ctx.otps[0].isUsed = true;
+    await expect(
+      ctx.service.sendOtp('new@example.test', OtpRequestType.VERIFICATION),
+    ).rejects.toThrow('wait before requesting');
   });
 
   it('a verification code is refused for an email that already has an account', async () => {

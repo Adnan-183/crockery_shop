@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   AcceptStoreOwnerInvitationDto,
   ForgotEmailDto,
@@ -27,6 +28,9 @@ import { IpBlockerGuard, JwtGuard } from '../../core/guards';
 import { GetUser } from '../../config/decorators';
 import { StoreOwnerService } from '../store/store-owner.service';
 import express from 'express';
+/** Tight per-IP limit for credential and OTP endpoints: 8 requests per minute. */
+const AUTH_THROTTLE = { default: { limit: 8, ttl: 60_000 } };
+
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -36,6 +40,7 @@ export class AuthController {
   ) {}
 
   @UseGuards(IpBlockerGuard)
+  @Throttle(AUTH_THROTTLE)
   @Post('login')
   @HttpCode(200)
   async login(@Body() signinDto: SigninDto, @Res() res: express.Response) {
@@ -54,12 +59,14 @@ export class AuthController {
     return this.authService.getMe(userId);
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('signup')
   @HttpCode(200)
   async signup(@Body() signupDto: SignupDto) {
     return this.authService.signup(signupDto);
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('verify-email')
   @HttpCode(200)
   async verifyEmail(@Body() verifyEmailDto: VerifyEmailDto) {
@@ -69,6 +76,7 @@ export class AuthController {
     );
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('verify-otp')
   @HttpCode(200)
   async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
@@ -79,6 +87,7 @@ export class AuthController {
     );
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('forgot-password')
   @HttpCode(200)
   async forgotPassword(@Body() forgotEmailDto: ForgotEmailDto) {
@@ -88,6 +97,7 @@ export class AuthController {
     );
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('reset-password')
   @HttpCode(200)
   async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
@@ -97,12 +107,14 @@ export class AuthController {
     );
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('resend-otp')
   @HttpCode(200)
   async resendOtp(@Body() resendOtpDto: ResendOtpDto) {
     return this.otpService.resendOtp(resendOtpDto.otpId);
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('accept-store-invitation')
   @HttpCode(200)
   async acceptStoreInvitation(@Body() dto: AcceptStoreOwnerInvitationDto) {

@@ -28,8 +28,14 @@ import { CustomerModule } from './modules/customer/customer.module';
     ThrottlerModule.forRoot({
       throttlers: [
         {
-          ttl: 60,
-          limit: 10,
+          // ttl is MILLISECONDS in @nestjs/throttler v5+. This is a 60-second
+          // window; the generous global limit lets a normal page (several API
+          // calls) and multiple tabs through, while sensitive auth routes set
+          // their own tight @Throttle (see AuthController).
+          ttl: 60_000,
+          limit: 100,
+          // An IP that breaks a limit is blocked for this long (IpBlockerGuard).
+          blockDuration: 60_000,
         },
       ],
     }),
