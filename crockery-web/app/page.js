@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatRs } from "../lib/products";
+import StoreIcon from "../components/StoreIcon";
 import {
   API_URL,
   STORE_SLUG,
@@ -44,7 +45,6 @@ export default function Home() {
   const [placing, setPlacing] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [orderResult, setOrderResult] = useState(null);
-  const [cartPop, setCartPop] = useState(0);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -173,12 +173,10 @@ export default function Home() {
           size: variant.size, qty, lineTotal: variant.price * qty,
         }];
       });
-      setCartPop((n) => n + 1);
       return;
     }
     try {
       setServerCart(await apiAddToCart(variant.id, qty));
-      setCartPop((n) => n + 1);
     } catch (e) {
       setCartError(e instanceof Error ? e.message : "Could not add to cart.");
       setCartOpen(true);
@@ -262,9 +260,9 @@ export default function Home() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dinner sets, tea sets, glassware…" aria-label="Search products" />
           </div>
           <div className="header-actions">
-            <button className="icon-btn" aria-label="Wishlist">♡ {wishlist.length > 0 && <span className="badge">{wishlist.length}</span>}</button>
-            <button key={cartPop} className={`icon-btn ${cartPop ? "pop" : ""}`} onClick={() => { setCartOpen(true); refreshCart(); }}>
-              🛒 Cart {cartCount > 0 && <span className="badge">{cartCount}</span>}
+            <button className="icon-btn" aria-label="Wishlist"><StoreIcon name="heart" /> {wishlist.length > 0 && <span className="badge">{wishlist.length}</span>}</button>
+            <button className="icon-btn" onClick={() => { setCartOpen(true); refreshCart(); }}>
+              <StoreIcon name="cart" /> Cart {cartCount > 0 && <span className="badge">{cartCount}</span>}
             </button>
           </div>
         </div>
@@ -291,7 +289,7 @@ export default function Home() {
           <div className="wrap">
             <div className="hero-grid">
               <div className="hero-copy">
-                <p className="hero-kicker"><span className="hero-dot" aria-hidden="true" />Crockery for every home</p>
+                <p className="hero-kicker">Crockery for every home</p>
                 <h1 id="hero-title">Set a table <em>worth gathering</em> around.</h1>
                 <p className="hero-lede">
                   Dinner sets, tea sets, glassware and cutlery from {storeName}. Buy the full set or only the pieces you need, packed fragile-safe and paid for on delivery.
@@ -313,10 +311,6 @@ export default function Home() {
                 <div className="hero-photo hero-photo-side">
                   <img src="https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=600&q=80" alt="" />
                 </div>
-                <div className="hero-float hero-float-top">
-                  <span className="hero-float-icon">✓</span>
-                  <div><b>Breakage covered</b><small>Free replacement if it arrives chipped</small></div>
-                </div>
                 {products.length > 0 && (
                   <div className="hero-float hero-float-bottom">
                     <b>{products.length}+</b>
@@ -329,7 +323,7 @@ export default function Home() {
             <ul className="hero-trust" aria-label="Why shop with us">
               <li>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></svg>
-                <div><b>Fragile-safe packing</b><span>Bubble-wrapped, double-boxed</span></div>
+                <div><b>Fragile-safe packing</b><span>Every piece wrapped for the road</span></div>
               </li>
               <li>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 10v4M18 10v4" /></svg>
@@ -337,11 +331,11 @@ export default function Home() {
               </li>
               <li>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
-                <div><b>Breakage cover</b><span>Damaged pieces replaced</span></div>
+                <div><b>Breakage cover</b><span>Tell us if anything arrives broken</span></div>
               </li>
               <li>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1.5" /><path d="M3 12h18M12 8v13" /><path d="M12 8c-2-3-6-3-6-.5S10 8 12 8Zm0 0c2-3 6-3 6-.5S14 8 12 8Z" /></svg>
-                <div><b>Gift packaging</b><span>Ready to give, on request</span></div>
+                <div><b>Gift packaging</b><span>Ask for it when you order</span></div>
               </li>
             </ul>
           </div>
@@ -435,7 +429,7 @@ export default function Home() {
 
       <footer>
         <div className="wrap" style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <span><b>{storeName}</b> — {IS_DEMO_MODE ? "sample brand (offline demo). Replace with the client's shop name." : "live storefront."}</span>
+          <span><b>{storeName}</b>{IS_DEMO_MODE ? " · sample brand (offline demo)" : " · Crockery for every home"}</span>
           <span>Cash on delivery · Fragile-safe delivery · Prices in {store?.currency || "PKR"}</span>
         </div>
       </footer>
@@ -468,7 +462,7 @@ export default function Home() {
           <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2>Checkout — Cash on Delivery</h2>
-              <button className="btn ghost" onClick={() => setCheckoutOpen(false)}>✕</button>
+              <button className="btn ghost icon-close" onClick={() => setCheckoutOpen(false)} aria-label="Close"><StoreIcon name="x" size={20} /></button>
             </div>
             {IS_DEMO_MODE && <p role="note" style={{ background: "#fff7e6", borderRadius: 10, padding: "10px 12px" }}><b>Offline demo:</b> this checkout places no order.</p>}
             {advance && (
@@ -516,7 +510,7 @@ export default function Home() {
       {orderResult && (
         <div className="overlay" onClick={() => setOrderResult(null)} role="dialog" aria-modal="true" aria-label="Order placed">
           <div className="modal" style={{ maxWidth: 480, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
-            <h2>{orderResult.demo ? "Demo checkout" : "Order placed ✓"}</h2>
+            <h2>{orderResult.demo ? "Demo checkout" : "Order placed"}</h2>
             {orderResult.demo ? (
               <p className="muted">Offline demo — no order was placed and no stock was changed. Connect the backend to place a real order.</p>
             ) : (

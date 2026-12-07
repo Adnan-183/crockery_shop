@@ -1,5 +1,6 @@
 "use client";
 import { formatRs } from "../lib/products";
+import StoreIcon from "./StoreIcon";
 
 export const FRAGILE_FEE = 350;
 export const FREE_DELIVERY_OVER = 15000;
@@ -30,7 +31,7 @@ export default function CartDrawer({ cart, gift, setGift, onClose, onQty, onRemo
       <aside className="drawer" aria-label="Shopping cart">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h2>Your cart</h2>
-          <button className="btn ghost" onClick={onClose}>✕ Close</button>
+          <button className="btn ghost icon-close" onClick={onClose} aria-label="Close"><StoreIcon name="x" size={20} /></button>
         </div>
         {cartError && <p role="alert" style={{ color: "var(--red)", fontWeight: 600 }}>{cartError}</p>}
         {cart.length === 0 ? (

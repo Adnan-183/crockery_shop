@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import StoreIcon from "./StoreIcon";
 import { formatRs } from "../lib/products";
 import { productOrderMessage, waLink } from "../lib/whatsapp";
 
@@ -8,16 +9,21 @@ export default function ProductModal({ product, onClose, onAdd, whatsapp, storeN
     Math.max(0, product.variants.findIndex((v) => v.oldPrice)),
   );
   const [qty, setQty] = useState(1);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   const variant = product.variants[variantIndex];
   if (!variant) return null;
-  const perPiece = (v) => (v.pieces > 1 ? ` · ${formatRs(Math.round(v.price / v.pieces))}/pc` : "");
+  const perPiece = (v) => (v.pieces > 1 ? ` · ${formatRs(Math.round(v.price / v.pieces))} each` : "");
 
   return (
     <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={product.name}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span className="eyebrow">{product.category}{product.material && product.material !== "—" ? ` · ${product.material}` : ""}</span>
-          <button className="btn ghost" onClick={onClose}>✕ Close</button>
+          <button className="btn ghost icon-close" onClick={onClose} aria-label="Close"><StoreIcon name="x" size={20} /></button>
         </div>
         <div className="modal-grid" style={{ marginTop: 12 }}>
           <div>
