@@ -147,7 +147,7 @@ export default function Home() {
     ? cartTotals(localCart, gift)
     : displayTotals(serverCart.subtotal, gift);
   const whatsappDigits = String(store?.whatsapp || WHATSAPP_FALLBACK).replace(/\D/g, "");
-  const storeName = store?.name || "Table & Clay";
+  const storeName = store?.name || "Irfan Crockery";
   const advance = store?.advancePayment || null;
 
   async function refreshCart() {
@@ -257,7 +257,7 @@ export default function Home() {
     <>
       <header className="header" ref={headerRef}>
         <div className="wrap header-inner">
-          <a className="brand" href="#">Table <span>&amp;</span> Clay</a>
+          <a className="brand" href="#">{storeName.split(" ")[0]}{storeName.includes(" ") && <span> {storeName.split(" ").slice(1).join(" ")}</span>}</a>
           <div className="header-search">
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dinner sets, tea sets, glassware…" aria-label="Search products" />
           </div>
@@ -287,62 +287,131 @@ export default function Home() {
           </div>
         )}
 
-        <section className="hero">
-          <div className="wrap hero-grid hero-anim">
-            <div className="hero-copy">
-              <p className="eyebrow">Crockery for every home</p>
-              <h1>{storeName}, now open online.</h1>
-              <p className="muted hero-lede">Dinner sets, tea sets, glassware and cutlery — sold as complete sets or by the piece, delivered fragile-safe.</p>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <a href="#collection" className="btn" style={{ textDecoration: "none" }}>Shop the collection</a>
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="wrap">
+            <div className="hero-grid">
+              <div className="hero-copy">
+                <p className="hero-kicker"><span className="hero-dot" aria-hidden="true" />Crockery for every home</p>
+                <h1 id="hero-title">Set a table <em>worth gathering</em> around.</h1>
+                <p className="hero-lede">
+                  Dinner sets, tea sets, glassware and cutlery from {storeName}. Buy the full set or only the pieces you need, packed fragile-safe and paid for on delivery.
+                </p>
+                {categories.length > 0 && (
+                  <div className="hero-popular">
+                    <span>Popular:</span>
+                    {categories.slice(0, 4).map((c) => (
+                      <a key={c.id} href="#collection" onClick={() => setCategorySlug(c.slug)}>{c.name}</a>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="trust">
-                <div>📦 Fragile-safe packing</div>
-                <div>💵 Cash on delivery</div>
-                <div>🛡️ Breakage cover</div>
-                <div>🎁 Gift packaging</div>
+
+              <div className="hero-visual" aria-hidden="true">
+                <div className="hero-photo hero-photo-main">
+                  <img src="https://images.unsplash.com/photo-1610701596007-11502861dcfa?auto=format&fit=crop&w=1000&q=80" alt="" />
+                </div>
+                <div className="hero-photo hero-photo-side">
+                  <img src="https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=600&q=80" alt="" />
+                </div>
+                <div className="hero-float hero-float-top">
+                  <span className="hero-float-icon">✓</span>
+                  <div><b>Breakage covered</b><small>Free replacement if it arrives chipped</small></div>
+                </div>
+                {products.length > 0 && (
+                  <div className="hero-float hero-float-bottom">
+                    <b>{products.length}+</b>
+                    <small>designs in stock</small>
+                  </div>
+                )}
               </div>
             </div>
-            <div className="hero-media">
-              <img className="hero-img" src="https://images.unsplash.com/photo-1519710164239-da123dc03ef4?auto=format&fit=crop&w=1000&q=80" alt="Table set with crockery" />
-            </div>
+
+            <ul className="hero-trust" aria-label="Why shop with us">
+              <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></svg>
+                <div><b>Fragile-safe packing</b><span>Bubble-wrapped, double-boxed</span></div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 10v4M18 10v4" /></svg>
+                <div><b>Cash on delivery</b><span>Pay when it reaches your door</span></div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+                <div><b>Breakage cover</b><span>Damaged pieces replaced</span></div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1.5" /><path d="M3 12h18M12 8v13" /><path d="M12 8c-2-3-6-3-6-.5S10 8 12 8Zm0 0c2-3 6-3 6-.5S14 8 12 8Z" /></svg>
+                <div><b>Gift packaging</b><span>Ready to give, on request</span></div>
+              </li>
+            </ul>
           </div>
         </section>
 
         <section id="collection" className="reveal" data-reveal>
           <div className="wrap">
-            <div className="section-head">
-              <p className="eyebrow">Handpicked for your table</p>
-              <h2 className="section-title">The collection</h2>
-            </div>
-            <p className="muted">Filter by material, search, and open any product to see set contents, sizes and per-piece pricing.</p>
-
-            <div className="toolbar">
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dinner sets, tea sets, glassware…" aria-label="Search products" />
-              {materialOptions.length > 0 && (
-                <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="Filter by material">
-                  <option>All materials</option>
-                  {materialOptions.map((m) => <option key={m}>{m}</option>)}
-                </select>
+            <div className="coll-head">
+              <div>
+                <p className="eyebrow">Handpicked for your table</p>
+                <h2 className="coll-title">The collection</h2>
+                <p className="coll-sub">Open any piece to see what&apos;s in the set, sizes and per-piece pricing.</p>
+              </div>
+              {!loading && (
+                <p className="coll-count" aria-live="polite">
+                  <b>{filtered.length}</b> {filtered.length === 1 ? "product" : "products"}
+                </p>
               )}
-              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort products">
-                <option value="featured">Sort: Featured</option>
-                <option value="low">Price: Low to high</option>
-                <option value="high">Price: High to low</option>
-              </select>
             </div>
 
-            <div className="chips">
-              <button className={`chip ${categorySlug === "" ? "active" : ""}`} onClick={() => setCategorySlug("")}>All</button>
-              {categories.map((c) => (
-                <button key={c.id} className={`chip ${categorySlug === c.slug ? "active" : ""}`} onClick={() => setCategorySlug(c.slug)}>{c.name}</button>
-              ))}
+            <div className="coll-bar">
+              <div className="coll-tabs" role="tablist" aria-label="Categories">
+                <button role="tab" aria-selected={categorySlug === ""} className={`coll-tab ${categorySlug === "" ? "active" : ""}`} onClick={() => setCategorySlug("")}>All</button>
+                {categories.map((c) => (
+                  <button key={c.id} role="tab" aria-selected={categorySlug === c.slug} className={`coll-tab ${categorySlug === c.slug ? "active" : ""}`} onClick={() => setCategorySlug(c.slug)}>{c.name}</button>
+                ))}
+              </div>
+
+              <div className="coll-tools">
+                <label className="coll-search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dinner sets, tea sets, glassware…" aria-label="Search products" />
+                  {search && (
+                    <button type="button" className="coll-clear" onClick={() => setSearch("")} aria-label="Clear search">×</button>
+                  )}
+                </label>
+                {materialOptions.length > 0 && (
+                  <div className="coll-select">
+                    <span>Material</span>
+                    <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="Filter by material">
+                      <option>All materials</option>
+                      {materialOptions.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div className="coll-select">
+                  <span>Sort</span>
+                  <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort products">
+                    <option value="featured">Featured</option>
+                    <option value="low">Price: low to high</option>
+                    <option value="high">Price: high to low</option>
+                  </select>
+                </div>
+              </div>
             </div>
+
+            {(search || categorySlug || material !== "All materials") && (
+              <div className="coll-active">
+                <span>Showing results for</span>
+                {categorySlug && <em>{categories.find((c) => c.slug === categorySlug)?.name || categorySlug}</em>}
+                {material !== "All materials" && <em>{material}</em>}
+                {search && <em>&ldquo;{search}&rdquo;</em>}
+                <button type="button" onClick={() => { setSearch(""); setCategorySlug(""); setMaterial("All materials"); }}>Clear all</button>
+              </div>
+            )}
 
             {loading ? (
               <p className="muted">Loading products…</p>
             ) : filtered.length === 0 ? (
-              <p className="muted">No products match. Try a different search or filter.</p>
+              <p className="muted coll-empty">No products match. Try a different search or category.</p>
             ) : (
               <div className="grid">
                 {filtered.map((p, i) => (
@@ -371,6 +440,16 @@ export default function Home() {
         </div>
       </footer>
 
+      <a
+        className="wa-fab"
+        href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(`Hello, I want to order crockery from ${storeName}.`)}`}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="Order on WhatsApp"
+        title="Order on WhatsApp"
+      >
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.4-.3Z" /></svg>
+      </a>
       {selected && <ProductModal product={selected} onClose={() => setSelected(null)} onAdd={handleAddToCart} whatsapp={whatsappDigits} storeName={storeName} />}
 
       {cartOpen && (

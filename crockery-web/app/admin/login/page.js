@@ -42,7 +42,7 @@ export default function AdminLogin() {
         {checking ? <Skeleton lines={3} /> : (
           <>
             <h1>Log in</h1>
-            <p>Continue to Table &amp; Clay admin</p>
+            <p>Continue to Irfan Crockery admin</p>
             <AdminError error={error} />
             <form onSubmit={submit} className="a-stack">
               <AdminField label="Email">

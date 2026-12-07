@@ -43,8 +43,8 @@ export const API_URL = ENV_URL
   ? ENV_URL.replace(/\/+$/, "")
   : "http://localhost:4000";
 export const STORE_SLUG = (
-  process.env.NEXT_PUBLIC_STORE_SLUG || "table-and-clay"
-).trim() || "table-and-clay";
+  process.env.NEXT_PUBLIC_STORE_SLUG || "irfan-crockery"
+).trim() || "irfan-crockery";
 export const IS_DEMO_MODE = !ENV_URL;
 
 export class ApiError extends Error {
@@ -220,7 +220,7 @@ export async function getStore() {
   if (IS_DEMO_MODE) {
     return {
       slug: STORE_SLUG,
-      name: "Table & Clay",
+      name: "Irfan Crockery",
       description: "Sample store — offline demo data.",
       currency: "PKR",
       timezone: "Asia/Karachi",

@@ -1,7 +1,7 @@
 import "./admin.css";
 
 export const metadata = {
-  title: "Admin · Table & Clay",
+  title: "Admin · Irfan Crockery",
   robots: { index: false, follow: false },
 };
 

@@ -1,7 +1,7 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Table & Clay — Crockery Store",
+  title: "Irfan Crockery — Crockery Store",
   description: "Dinner sets, tea sets, glassware, cutlery and serveware. Cash on delivery, fragile-safe packing.",
 };
 

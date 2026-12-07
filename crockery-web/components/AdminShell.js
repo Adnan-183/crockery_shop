@@ -135,8 +135,8 @@ export default function AdminShell({ children }) {
           <Icon name="menu" />
         </button>
         <a className="a-top-brand" href="/admin">
-          <span className="a-logo">T&amp;C</span>
-          <span>Table &amp; Clay <small>Admin</small></span>
+          <span className="a-logo">IC</span>
+          <span>Irfan Crockery <small>Admin</small></span>
         </a>
         {store && (me?.stores || []).length > 1 && (
           <div className="a-top-store">

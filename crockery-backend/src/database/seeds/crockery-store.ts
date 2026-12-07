@@ -1,5 +1,5 @@
 /**
- * Seeds the ONE crockery demo store for the Table & Clay storefront.
+ * Seeds the ONE crockery demo store for the Irfan Crockery storefront.
  *
  *   DEMO_OWNER_EMAILS=owner@example.com \
  *     npm run seed:crockery
@@ -20,7 +20,7 @@
  * contact details are SAMPLE data: replace them with the client's real ones
  * before presenting to a real customer.
  *
- * Canonical store slug: 'table-and-clay'. The frontend defaults to this
+ * Canonical store slug: 'irfan-crockery'. The frontend defaults to this
  * slug (NEXT_PUBLIC_STORE_SLUG). Do not rename it without updating the
  * frontend env var.
  *
@@ -42,7 +42,7 @@ const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
-const STORE_SLUG = 'table-and-clay';
+const STORE_SLUG = 'irfan-crockery';
 const STORE_DESCRIPTION =
   'Crockery for every home: tea sets, dinner sets, mugs, cookware, serveware, drinkware and cutlery, delivered across Pakistan.';
 
@@ -384,7 +384,7 @@ const SETTINGS = {
   contactPhone: '+92 300 1234567',
   whatsapp: '+92 300 1234567',
   address: 'Lahore, Pakistan',
-  metaTitle: 'Table & Clay | Crockery & Kitchenware for Every Home',
+  metaTitle: 'Irfan Crockery | Crockery & Kitchenware for Every Home',
   metaDescription: 'Tea sets, dinner sets, mugs, cookware, serveware, drinkware and cutlery.',
 };
 
@@ -408,7 +408,7 @@ async function main() {
       const isNew = !store;
       if (!store) {
         store = await tx.store.create({
-          data: { name: 'Table & Clay', slug: STORE_SLUG, description: STORE_DESCRIPTION, ownerId: owners[0].id },
+          data: { name: 'Irfan Crockery', slug: STORE_SLUG, description: STORE_DESCRIPTION, ownerId: owners[0].id },
         });
         await tx.storeUser.createMany({
           data: owners.map((o) => ({ storeId: store!.id, userId: o.id, storeRole: StoreRole.OWNER })),

@@ -1,4 +1,4 @@
-# Table & Clay — Crockery Storefront (Next.js)
+# Irfan Crockery — Crockery Storefront (Next.js)
 
 Storefront for a crockery client, connected to the real NestJS backend
 in `crockery-backend`. Light theme, no wholesale section, no
@@ -32,7 +32,7 @@ Copy `.env.example` to `.env.local` (and restart `npm run dev`):
 
 ```bash
 NEXT_PUBLIC_API_URL=http://localhost:4000
-NEXT_PUBLIC_STORE_SLUG=table-and-clay
+NEXT_PUBLIC_STORE_SLUG=irfan-crockery
 NEXT_PUBLIC_WHATSAPP_NUMBER=923001234567
 ```
 
